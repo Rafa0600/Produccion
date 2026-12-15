@@ -215,3 +215,8 @@ document.querySelector('.lateral-pie').addEventListener('click', async (e) => {
 });
 
 iniciar();
+
+// Para poder instalarla como app (Agregar a pantalla de inicio).
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').then((r) => { try { r.update(); } catch (e) {} }).catch(() => {});
+}
