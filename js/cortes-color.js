@@ -1,7 +1,7 @@
 // Lista de cortes con círculo de color: rojo = en el local, amarillo = en el taller, verde = ya entregado.
 // Tocar despliega el detalle (sin salir de la página); tocar de nuevo lo cierra.
 // Mantener apretado abre el PDF del corte (link de Drive).
-import { esc, pesos, numero, fechaAR, nCorte } from './util.js';
+import { api, esc, pesos, numero, fechaAR, nCorte } from './util.js';
 import { aviso, icono } from './ui.js';
 import { puede } from './nucleo.js';
 import { formCorte, formRecepcion } from './formularios.js';
@@ -23,6 +23,41 @@ export function urlPdf(c) {
 }
 const tienePdf = (c) => !!(c.pdf_url || c.pdf_drive);
 
+// ── Tabla colores × talles (del Excel) ──
+const ORDEN_TALLES = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', '5XL', '6XL'];
+const ordenTalle = (t) => {
+  const i = ORDEN_TALLES.indexOf(String(t).toUpperCase());
+  if (i >= 0) return 1000 + i;
+  const n = parseFloat(String(t).replace(',', '.'));
+  return Number.isFinite(n) ? n : 5000;
+};
+export function tablaTalles(filas) {
+  if (!filas.length) return '<p class="muted chico">No encontré este corte en la hoja “ingresos” del Excel.</p>';
+  const porArt = new Map();
+  for (const f of filas) { if (!porArt.has(f.articulo)) porArt.set(f.articulo, []); porArt.get(f.articulo).push(f); }
+  return [...porArt].map(([art, fs]) => {
+    const talles = [...new Set(fs.map((f) => f.talle))].sort((a, b) => ordenTalle(a) - ordenTalle(b) || String(a).localeCompare(b));
+    const colores = [...new Set(fs.map((f) => f.color))].sort((a, b) => a.localeCompare(b));
+    const u = (col, t) => fs.filter((f) => f.color === col && f.talle === t).reduce((s, f) => s + f.u, 0);
+    const totCol = (t) => fs.filter((f) => f.talle === t).reduce((s, f) => s + f.u, 0);
+    const tot = fs.reduce((s, f) => s + f.u, 0);
+    return `<div class="tt-art"><b>${esc(art)}</b> <span class="muted">${numero(tot)} u</span></div>
+      <div class="tt-scroll"><table class="tt">
+        <thead><tr><th>Color</th>${talles.map((t) => `<th>${esc(t)}</th>`).join('')}<th>Total</th></tr></thead>
+        <tbody>${colores.map((col) => `<tr><th>${esc(col)}</th>${talles.map((t) => { const n = u(col, t); return `<td>${n ? numero(n) : '<span class="tt-0">·</span>'}</td>`; }).join('')}<td class="tt-tot">${numero(talles.reduce((s, t) => s + u(col, t), 0))}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th>Total</th>${talles.map((t) => `<td>${numero(totCol(t))}</td>`).join('')}<td class="tt-tot">${numero(tot)}</td></tr></tfoot>
+      </table></div>`;
+  }).join('');
+}
+const cacheTalles = new Map();
+async function cargarTalles(c, box) {
+  try {
+    if (!cacheTalles.has(c.id)) cacheTalles.set(c.id, api(`/cortes/${c.id}/talles`));
+    const d = await cacheTalles.get(c.id);
+    box.innerHTML = `<div class="tt-tit">Colores y talles <span class="muted chico">· corte ${d.numero} completo, del Excel</span></div>${tablaTalles(d.filas)}`;
+  } catch (e) { cacheTalles.delete(c.id); box.innerHTML = `<p class="muted chico">No se pudo cargar colores y talles (${esc(e.message)}).</p>`; }
+}
+
 function detalle(c) {
   const fila = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const dias = c.fecha_envio ? Math.round((Date.now() - new Date(c.fecha_envio + 'T12:00:00')) / 864e5) : null;
@@ -38,6 +73,7 @@ function detalle(c) {
       ${c.ultima_recepcion ? fila('Última entrega', fechaAR(c.ultima_recepcion)) : ''}
       ${c.observaciones ? `<div class="ancho"><dt>Observaciones</dt><dd>${esc(c.observaciones)}</dd></div>` : ''}
     </dl>
+    <div class="tt-box" data-talles><p class="muted chico">Cargando colores y talles…</p></div>
     <div class="det-acc">
       ${puede('operador') && c.estado === 'pendiente' ? `<button class="btn btn-ok" data-b="recibir">${icono('recepcion')} Recibir prendas</button>` : ''}
       ${puede('operador') && c.estado === 'local' ? `<button class="btn btn-primario" data-b="editar">🚚 Llevar a un taller</button>` : ''}
@@ -110,6 +146,6 @@ export function montarCortesColor(cont, cortes, op = {}) {
     const det = it.querySelector('.cc-det');
     const abrir = det.hidden;
     if (!op.variosAbiertos) cont.querySelectorAll('.cc-item.abierto').forEach((x) => { x.classList.remove('abierto'); x.querySelector('.cc-det').hidden = true; });
-    if (abrir) { det.innerHTML = detalle(c); det.hidden = false; it.classList.add('abierto'); }
+    if (abrir) { det.innerHTML = detalle(c); det.hidden = false; it.classList.add('abierto'); cargarTalles(c, det.querySelector('[data-talles]')); }
   };
 }
