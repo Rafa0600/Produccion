@@ -191,7 +191,7 @@ export function formRecepcion(c) {
       cuerpo: `
         <dl class="ficha" style="margin:0 0 16px">
           <div><dt>Taller</dt><dd>${esc(c.taller_nombre)}</dd></div>
-          <div><dt>Artículo</dt><dd>${esc(c.articulo_codigo)} – ${esc(c.articulo_nombre)}</dd></div>
+          <div><dt>Artículo</dt><dd>${esc(c.articulo_nombre)}</dd></div>
           <div><dt>Mandado al taller</dt><dd>${c.fecha_envio ? fechaAR(c.fecha_envio) : 'sin fecha'}</dd></div>
           <div><dt>Mandadas / Recibidas</dt><dd>${numero(c.cantidad)} / ${numero(c.recibido)}</dd></div>
           <div><dt>Faltan recibir</dt><dd><strong>${numero(pendiente)}</strong></dd></div>
@@ -200,8 +200,8 @@ export function formRecepcion(c) {
         <div class="fila-campos">
           <div class="campo"><label>¿Qué día lo recibiste? *</label><input name="fecha" type="date" required value="${hoyISO()}" min="${esc(c.fecha_envio || '')}" max="${hoyISO()}"></div>
           <div class="campo"><label>¿Cuántas prendas trajo? *</label>
-            <input name="cantidad" type="number" inputmode="numeric" min="1" step="1" required>
-            ${pendiente > 0 ? `<button type="button" class="btn-link" style="color:var(--acento)" data-todo>Recibir las ${numero(pendiente)} pendientes</button>` : ''}</div>
+            <input name="cantidad" type="number" inputmode="numeric" min="1" step="1" required value="${pendiente > 0 ? pendiente : ''}">
+            <span class="ayuda">Viene puesto el total que falta. Si trajo menos, cambialo.</span></div>
         </div>
         <div class="calculo"><span>Esto se suma a lo que le debés al taller</span><strong data-importe>$ 0,00</strong></div>
         <p class="muted chico" data-quedan style="margin:-6px 0 14px"></p>
@@ -226,7 +226,8 @@ export function formRecepcion(c) {
             : '';
         };
         f.cantidad.addEventListener('input', act);
-        el.querySelector('[data-todo]')?.addEventListener('click', () => { f.cantidad.value = pendiente; act(); f.cantidad.focus(); });
+        f.cantidad.addEventListener('focus', () => f.cantidad.select());
+        act();
       },
       alEnviar: async (f) => {
         const cantidad = parseInt(f.cantidad.value, 10);
