@@ -105,7 +105,7 @@ export async function formCorte(c = null, preset = {}) {
 
   return new Promise((resolver) => {
     abrirModal({
-      titulo: c ? `Editar corte N.º ${nCorte(c.numero, c.parte)}` : 'Nuevo corte',
+      titulo: c ? `${preset.asignar ? 'Asignar' : 'Editar'} corte N.º ${nCorte(c.numero, c.parte)}` : 'Nuevo corte',
       cuerpo: `
         ${conRecibidas ? `<div class="aviso-form">Este corte ya trajo ${numero(c.recibido)} prendas. Podés corregir todo: si cambiás el <b>precio</b>, se recalcula lo que ya se le acreditó en la cuenta; si cambiás el <b>taller</b>, esas prendas pasan a la cuenta del taller nuevo.</div>` : ''}
         ${preset.arriba || ''}
@@ -114,9 +114,9 @@ export async function formCorte(c = null, preset = {}) {
           <div class="campo"><label>Número de corte</label><input name="numero" type="number" inputmode="numeric" min="1" step="1" placeholder="Automático" value="${esc(preset.numero ?? '')}"><span class="ayuda">Vacío = el siguiente. Poné uno existente para agregarle otra parte.</span></div>
           <div class="campo"><label>Parte</label><input name="parte" maxlength="2" autocapitalize="characters" placeholder="Ej: A, B (opcional)" value="${esc(preset.parte ?? '')}"></div>
         </div>` : ''}
-        <div class="campo"><label>¿Dónde está el corte?</label>
-          <select name="taller_id" ${bloqueado ? 'disabled' : ''}>${opciones(tActivos.filter((t) => !t.oculto || t.id === c?.taller_id), c?.en_local ? '' : (c?.taller_id ?? preset.taller_id), { vacio: '🔴 Todavía en el local (no se lo llevaron)' })}</select>
-          <span class="ayuda">Si ya se lo llevaste a un taller, elegilo.</span></div>
+        <div class="campo"><label>¿A qué taller va?</label>
+          <select name="taller_id" ${bloqueado ? 'disabled' : ''}>${opciones(tActivos.filter((t) => !t.oculto || t.id === c?.taller_id), c?.en_local ? '' : (c?.taller_id ?? preset.taller_id), { vacio: '— Sin asignar todavía (queda en “Cortes a asignar”)' })}</select>
+          <span class="ayuda">Elegí el taller al que se lo llevás.</span></div>
         <div class="campo"><label>Artículo *</label>
           <input name="articulo" list="dl-articulos" autocomplete="off" required value="${esc(artSel ? artSel.nombre : (preset.articulo || ''))}" placeholder="Ej: Short Dama Cey">
           <datalist id="dl-articulos">${aActivos.map((a) => `<option value="${esc(a.nombre)}"></option>`).join('')}</datalist>

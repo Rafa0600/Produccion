@@ -35,7 +35,7 @@ export async function vPanel() {
     const d = await api('/dashboard');
     if (!vigente(nav)) return;
     const k = d.kpi;
-    V().querySelector('[data-k=cortes]').innerHTML = `${punto('pendiente')} ${numero(k.cortes_pendientes)} en talleres${k.cortes_local ? ` &nbsp;${punto('local')} ${numero(k.cortes_local)} en el local` : ''}`;
+    V().querySelector('[data-k=cortes]').innerHTML = `${punto('pendiente')} ${numero(k.cortes_pendientes)} en talleres${k.para_asignar ? ` &nbsp;🆕 ${numero(k.para_asignar)} para asignar` : ''}`;
     V().querySelector('[data-k=talleres]').textContent = `Les debés ${pesos(k.saldo_total)}`;
   } catch { /* los botones igual funcionan */ }
 }
@@ -309,7 +309,7 @@ export async function vArticulos() {
 
 // ═══════════════════════════ CORTES ═══════════════════════════
 const fCortes = { q: '', estado: '', taller_id: '', articulo_id: '' };
-const CHIPS = [['', 'Todos'], ['local', 'En el local'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']];
+const CHIPS = [['', 'Todos'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']];
 
 export async function vCortes(params) {
   const nav = nuevaNavegacion();
@@ -347,6 +347,8 @@ export async function vCortes(params) {
   async function cargar() {
     let nuevos = [];
     try { [todos, nuevos] = await Promise.all([api('/cortes').then((r) => r.cortes), api('/cortes-nuevos').catch(() => [])]); } catch (e) { return err(V().querySelector('[data-lista]'), e); }
+    // Los que no tienen taller (antes "en el local") van solo en "Cortes a asignar".
+    todos = todos.filter((c) => c.estado !== 'local');
     if (!vigente(nav)) return;
     montarNuevos(V().querySelector('[data-nuevos]'), nuevos, cargar);
     dibujar();
@@ -369,32 +371,52 @@ const articulosDe = (n) => {
   for (let i = 0; pal.length > 1 && pal.every((p) => p[i] && p[i] === pal[0][i]); i++) com.push(pal[0][i]);
   return com.length >= 2 ? com.join(' ') : ns.slice(0, 3).join(' · ') + (ns.length > 3 ? '…' : '');
 };
-function montarNuevos(cont, nuevos, recargar) {
-  if (!nuevos.length) { cont.innerHTML = ''; return; }
+let verOcultosAsig = false;
+function montarNuevos(cont, todosNuevos, recargar) {
+  const nOcultos = todosNuevos.filter((n) => n.oculto).length;
+  const nuevos = todosNuevos.filter((n) => verOcultosAsig ? n.oculto : !n.oculto);
+  if (!todosNuevos.length) { cont.innerHTML = ''; return; }
   const resumen = (n) => n.detalle.slice().sort((a, b) => b.u - a.u).map((d) => `${esc(d.a)} <b>${numero(d.u)}</b>`).join(' · ');
   cont.innerHTML = `<div class="nuevos-caja ${asignarAbierto ? 'abierta' : ''}">
     <button type="button" class="nuevos-boton" data-toggle aria-expanded="${asignarAbierto}">
-      <span class="nb-ico">🆕</span><span class="nb-txt"><b>Cortes a asignar</b><small>Llegaron del Excel · tocá para ${asignarAbierto ? 'cerrar' : 'verlos'}</small></span>
-      <span class="nb-n">${nuevos.length}</span><span class="nb-flecha">›</span></button>
+      <span class="nb-ico">🆕</span><span class="nb-txt"><b>Cortes a asignar</b><small>Todavía sin taller · tocá para ${asignarAbierto ? 'cerrar' : 'verlos'}</small></span>
+      <span class="nb-n">${todosNuevos.length - nOcultos}</span><span class="nb-flecha">›</span></button>
     <div class="nuevos-lista" ${asignarAbierto ? '' : 'hidden'}>
-    <p class="nuevos-ayuda">Tocá <b>Asignar</b> y elegí si sigue en el local o a qué taller fue, el modelo y el precio.</p>
+    <div class="nuevos-top"><p class="nuevos-ayuda">${verOcultosAsig ? '🙈 <b>Ocultos</b>: los que no vas a mandar a coser por ahora.' : 'Tocá <b>Asignar</b> y elegí a qué taller va. Los que no vas a mandar todavía, <b>ocultalos</b>.'}</p>
+      ${nOcultos || verOcultosAsig ? `<button type="button" class="btn-link" data-ver-ocultos>${verOcultosAsig ? '‹ Volver a la lista' : `🙈 Ver ocultos (${nOcultos})`}</button>` : ''}</div>
+    ${!nuevos.length ? `<div class="vacio">${verOcultosAsig ? 'No hay cortes ocultos.' : 'No queda ninguno para asignar.'}</div>` : ''}
     ${nuevos.map((n, i) => `<div class="nuevo-item">
       <button type="button" class="nuevo-cab" data-ver="${i}"><span class="cc-num">${esc(n.corte)}</span>
-        <span class="cc-medio"><span class="cc-art" data-arts="${i}">${esc(articulosDe(n))}</span>
+        <span class="cc-medio"><span class="cc-art" data-arts="${i}">${esc(n.tipo === 'app' ? n.articulo : articulosDe(n))}</span>
         <span class="cc-estado">${n.faltan ? `Faltan asignar: <b>${n.faltan.map((p) => n.numero + '-' + p.parte).join(', ')}</b> · ${numero(n.faltan.reduce((s, p) => s + p.cantidad, 0))} u` : `${numero(n.cantidad)} prendas${n.fecha ? ' · cargado el ' + fechaAR(n.fecha) : ''}`}</span></span>
         <span class="nb-flecha">›</span></button>
       <div class="nuevo-det" data-det="${i}" hidden></div>
       ${n.pdf_drive ? `<a class="nuevo-pdf" href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 Ver PDF</a>` : ''}
-      ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button><button type="button" class="btn-link" data-descartar="${i}">No es un corte / descartar</button></div>` : ''}
+      ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button>
+        <button type="button" class="btn btn-secundario btn-chico" data-ocultar="${i}">${n.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
+        ${n.tipo === 'excel' ? `<button type="button" class="btn-link" data-descartar="${i}">No es un corte</button>` : ''}</div>` : ''}
     </div>`).join('')}</div></div>`;
   // Nombres de los artículos (del catálogo, vía la tabla de talles); hasta que llegan, los del Excel.
-  if (asignarAbierto) nuevos.forEach((n, i) => tallesNumero(n.numero).then((d) => {
+  if (asignarAbierto) nuevos.forEach((n, i) => n.tipo !== 'app' && tallesNumero(n.numero).then((d) => {
     const arts = n.faltan ? n.faltan.flatMap((p) => p.articulos) : [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
     const el = cont.querySelector(`[data-arts="${i}"]`);
     if (el && arts.length) el.textContent = arts.join(' · ');
   }).catch(() => {}));
   cont.onclick = async (e) => {
-    if (e.target.closest('[data-toggle]')) { asignarAbierto = !asignarAbierto; montarNuevos(cont, nuevos, recargar); return; }
+    if (e.target.closest('[data-toggle]')) { asignarAbierto = !asignarAbierto; montarNuevos(cont, todosNuevos, recargar); return; }
+    if (e.target.closest('[data-ver-ocultos]')) { verOcultosAsig = !verOcultosAsig; montarNuevos(cont, todosNuevos, recargar); return; }
+    const oc = e.target.closest('[data-ocultar]');
+    if (oc) {
+      const n = nuevos[+oc.dataset.ocultar];
+      try {
+        await api('/asignar/ocultar', { method: 'POST', body: { clave: n.clave, oculto: !n.oculto } });
+        n.oculto = !n.oculto;
+        aviso(n.oculto ? `${n.corte} oculto. Lo ves en “Ver ocultos”.` : `${n.corte} vuelve a la lista.`, 'ok');
+        if (verOcultosAsig && !todosNuevos.some((x) => x.oculto)) verOcultosAsig = false;
+        montarNuevos(cont, todosNuevos, recargar);
+      } catch (er) { aviso(er.message, 'error'); }
+      return;
+    }
     const v = e.target.closest('[data-ver]');
     if (v) {
       const it = v.closest('.nuevo-item'); const det = it.querySelector('[data-det]');
@@ -402,7 +424,9 @@ function montarNuevos(cont, nuevos, recargar) {
       if (abrir && !det.dataset.ok) {
         det.innerHTML = '<p class="muted chico">Cargando colores y talles…</p>';
         try {
-          const nv = nuevos[+v.dataset.ver]; const d = await tallesNumero(nv.numero);
+          const nv = nuevos[+v.dataset.ver];
+          if (nv.tipo === 'app') { const t = await api(`/cortes/${nv.id}/talles`); det.innerHTML = tablaTalles(t.filas); det.dataset.ok = '1'; return; }
+          const d = await tallesNumero(nv.numero);
           const filas = nv.faltan ? d.filas.filter((f) => nv.faltan.some((p) => p.articulos.includes(f.articulo))) : d.filas;
           det.innerHTML = tablaTalles(filas); det.dataset.ok = '1';
         }
@@ -414,6 +438,11 @@ function montarNuevos(cont, nuevos, recargar) {
     const d = e.target.closest('[data-descartar]');
     if (a) {
       const n = nuevos[+a.dataset.asignar];
+      // Corte ya cargado en la app sin taller: se abre para elegir el taller (y lo que haga falta).
+      if (n.tipo === 'app') {
+        try { const c = await api(`/cortes/${n.id}`); if (await formCorte(c, { asignar: true })) recargar(); } catch (er) { aviso(er.message, 'error'); }
+        return;
+      }
       // Varios artículos → ventana para asignar todo junto o dividir en A, B, C… (por cantidad).
       let partes = [{ parte: n.parte, articulos: [], cantidad: n.cantidad }];
       if (n.faltan && n.faltan.length) {
@@ -991,7 +1020,7 @@ export async function vResumen() {
     <div class="kpis">
       ${caja(T.saldo >= 0 ? 'Les debés a los talleres' : 'Los talleres te deben', pesos(Math.abs(T.saldo)), 'Sumando la cuenta de todos los talleres', 'destacado')}
       ${caja('Cortes en los talleres', numero(T.cortes_pendientes), `Faltan que traigan ${numero(T.faltan)} prendas`)}
-      ${caja('Cortes en el local', numero(d.local.cortes), d.local.cortes ? `${numero(d.local.prendas)} prendas sin llevar todavía` : 'No hay nada esperando')}
+      ${caja('Cortes sin asignar', numero(d.local.cortes), d.local.cortes ? `${numero(d.local.prendas)} prendas sin llevar todavía` : 'No hay nada esperando')}
       ${caja('Prendas recibidas', numero(T.recibidas), `${PER_TXT.en} · se llevaron ${numero(T.mandadas)}`)}
       ${caja('Lo que cobraron', pesos(T.ganado), `Lo que valen las prendas entregadas ${PER_TXT.en}`)}
       ${caja('Lo que pagaste', pesos(T.pagado), `A todos los talleres ${PER_TXT.en}`)}

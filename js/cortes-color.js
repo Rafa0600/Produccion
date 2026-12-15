@@ -8,7 +8,7 @@ import { formCorte, formRecepcion } from './formularios.js';
 import { elegirArticulos } from './partes.js';
 
 export const COLOR = { local: 'rojo', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
-export const TEXTO_ESTADO = { local: 'En el local', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
+export const TEXTO_ESTADO = { local: 'Sin asignar', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
 // Días desde una fecha YYYY-MM-DD hasta hoy (hora Argentina): "hoy", "1 día", "8 días".
 export function hace(iso) {
   const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
@@ -19,7 +19,7 @@ export const punto = (estado) => `<span class="punto ${COLOR[estado] || 'gris'}"
 
 /** Leyenda de los colores, para poner arriba de la lista. */
 export const leyendaColores = () => `<div class="leyenda-colores">
-  <span>${punto('local')} En el local</span><span>${punto('pendiente')} En el taller</span><span>${punto('finalizado')} Entregado</span></div>`;
+  <span>${punto('local')} Sin asignar</span><span>${punto('pendiente')} En el taller</span><span>${punto('finalizado')} Entregado</span></div>`;
 
 // PDF del corte: el link pegado a mano, o el de la carpeta "PDF de Remitos" (por número, sin la letra),
 // y si todavía no está en el índice, la búsqueda de ese número en Drive.
@@ -83,7 +83,7 @@ function detalle(c) {
   const dias = c.fecha_envio ? Math.round((Date.now() - new Date(c.fecha_envio + 'T12:00:00')) / 864e5) : null;
   return `<dl class="det-grid">
       ${fila('Estado', `${punto(c.estado)} ${TEXTO_ESTADO[c.estado]}`)}
-      ${fila('Taller', c.en_local ? '<span class="muted">Todavía en el local</span>' : `<a href="#/talleres/${c.taller_id}">${esc(c.taller_nombre)}</a>`)}
+      ${fila('Taller', c.en_local ? '<span class="muted">Sin asignar todavía</span>' : `<a href="#/talleres/${c.taller_id}">${esc(c.taller_nombre)}</a>`)}
       ${fila('Modelo', esc(c.articulo_nombre))}
       ${fila('Cantidad', `${numero(c.cantidad)} prendas`)}
       ${fila('Precio x unidad', pesos(c.precio_unitario))}

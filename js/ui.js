@@ -109,7 +109,7 @@ export function confirmar({ titulo, mensaje, textoOk = 'Confirmar', peligro = fa
 
 // ── Estados ──
 export const cargando = (txt = 'Cargando…') => `<div class="cargando"><div class="spinner"></div>${esc(txt)}</div>`;
-const NOMBRES_ESTADO = { local: 'En el local', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
+const NOMBRES_ESTADO = { local: 'Sin asignar', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
 export const etqEstado = (e) => `<span class="etq etq-${e}">${NOMBRES_ESTADO[e] || esc(e)}</span>`;
 export const etqActivo = (a) => (a ? '<span class="etq etq-activo">Activo</span>' : '<span class="etq etq-inactivo">Inactivo</span>');
 export const NOMBRE_TIPO = { envio: 'Corte mandado', recepcion: 'Prendas recibidas', pago: 'Pago', ajuste_pos: 'Ajuste que suma', ajuste_neg: 'Ajuste que resta' };
