@@ -3,6 +3,7 @@ import { api, esc, pesos, numero, fechaAR, fechaHoraAR, hoyISO, inicioMesISO, me
 import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, etqTipo, NOMBRE_TIPO, queSaldo, progreso, montarTabla, opciones, tj } from './ui.js';
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
 import { montarCortesColor, punto } from './cortes-color.js';
+import { abrirEstadoCuenta } from './estado-cuenta.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
 const V = () => document.getElementById('vista');
@@ -77,7 +78,7 @@ export function vAyuda() {
       <h2>¿Cuánto le debo a cada taller?</h2>
       <p><b>Lo que le debés = prendas que recibiste − lo que ya le pagaste.</b></p>
       <p>Entrando a un taller ves arriba lo que le debés y <b>los cortes que todavía tiene</b> (cuándo se los mandaste y cuántas prendas faltan). En la pestaña <b>Cuenta corriente</b> está todo en orden de fecha: corte mandado, prendas recibidas, pagos… con el saldo después de cada uno.</p>
-      <p>Con <b>🖨 Imprimir ticket</b> sale un resumen chico en la ticketera del depósito o de la oficina.</p>
+      <p>Con <b>🧾 Cuenta para el taller</b> armás su cuenta (saldo anterior, cortes, total, abonado y lo que queda) y la mandás por WhatsApp como imagen o texto, o la imprimís en la ticketera.</p>
       <p class="nota">Si un número aparece <span class="negativo"><b>en rojo</b></span>, es al revés: el taller le debe a MIKRA (por ejemplo, si le pagaste por adelantado).</p>
     </div></div>
 
@@ -172,7 +173,7 @@ export async function vTaller(id, pestana = 'cortes') {
   acciones([
     { texto: 'Nuevo corte', icono: 'mas', clase: 'btn-primario', rol: 'operador', accion: async () => { if (await formCorte(null, { taller_id: t.id })) vTaller(id, pestana); } },
     { texto: 'Registrar pago', icono: 'pago', rol: 'operador', accion: async () => { if (await formMovimiento('pago', { taller_id: t.id })) vTaller(id, pestana); } },
-    { texto: 'Imprimir ticket', icono: 'imprimir', accion: () => imprimirTicketTaller(t) },
+    { texto: '🧾 Cuenta para el taller', clase: 'btn-wa', accion: () => abrirEstadoCuenta(t, { imprimir: (rango) => imprimirTicketTaller(t, rango) }) },
     { texto: 'Editar taller', icono: 'editar', rol: 'operador', accion: async () => { if (await formTaller(t)) vTaller(id, pestana); } },
   ], icono);
   V().innerHTML = `
@@ -210,17 +211,16 @@ export async function vTaller(id, pestana = 'cortes') {
 }
 
 // Ticket del taller en la ticketera (depósito u oficina), desde la PC o el celular.
-function imprimirTicketTaller(t) {
+function imprimirTicketTaller(t, rango = {}) {
   abrirModal({
     titulo: `Imprimir ticket · ${t.nombre}`, textoOk: 'Imprimir',
-    cuerpo: `<p class="muted" style="margin-top:0">Sale lo que le debés, los cortes que tiene y los últimos movimientos, en letra grande y clara.</p>
+    cuerpo: `<p class="muted" style="margin-top:0">Sale como cuenta corriente: saldo anterior, cortes recibidos, total, lo abonado y lo que queda; abajo los cortes que tiene.</p>
       <div class="campo"><label>¿En qué ticketera?</label>
         <label class="check"><input type="radio" name="target" value="deposito" checked> 📦 Depósito</label>
-        <label class="check"><input type="radio" name="target" value="oficina"> 🏢 Oficina</label></div>
-      <div class="campo" style="max-width:220px"><label>¿Cuántos movimientos?</label><select name="cantidad"><option>10</option><option selected>15</option><option>25</option><option>40</option></select></div>`,
+        <label class="check"><input type="radio" name="target" value="oficina"> 🏢 Oficina</label></div>`,
     alEnviar: async (f) => {
       const target = f.querySelector('[name=target]:checked').value;
-      const r = await api(`/talleres/${t.id}/imprimir`, { method: 'POST', body: { target, cantidad: Number(f.cantidad.value) } });
+      const r = await api(`/talleres/${t.id}/imprimir`, { method: 'POST', body: { target, desde: rango.desde, hasta: rango.hasta } });
       if (!r.agentOnline) aviso('🔴 La PC de las impresoras está desconectada: el ticket sale cuando se conecte.', 'error');
       else { aviso('Mandado. Imprimiendo…'); seguirImpresion(r.id, target); }
     },

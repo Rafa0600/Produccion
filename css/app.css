@@ -568,3 +568,29 @@ tr.fila-envio td { background: #fafbfc; color: #64748b; }
 .per-fechas { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .per-fechas label { display: grid; gap: 4px; font-size: 13px; color: var(--texto-2); }
 .per-fechas input { height: 40px; }
+
+/* Cuenta para el taller (WhatsApp / ticket) */
+.btn-wa { background: #16a34a; color: #fff; border-color: #15803d; }
+.btn-wa:hover { background: #15803d; }
+.btn-wa.claro { background: #dcfce7; color: #14532d; border-color: #86efac; }
+.ec-fechas { margin-bottom: 4px; }
+.ec { background: #eef1f5; border-radius: 18px; padding: 12px; display: grid; gap: 8px; }
+.ec-cab { background: #1e293b; color: #fff; border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; }
+.ec-cab b { font-size: 20px; } .ec-cab small { color: #cbd5e1; }
+.ec-tit { font-size: 12.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: #475569; margin: 6px 4px 0; }
+.ec-fila { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #dbe3ec; border-radius: 12px; padding: 10px 12px; }
+.ec-fila span { flex: 1; min-width: 0; font-size: 15px; }
+.ec-fila span small { display: block; color: #64748b; font-size: 12.5px; }
+.ec-fila b { white-space: nowrap; font-size: 16px; font-variant-numeric: tabular-nums; }
+.ec-ant { border-color: #cbd5e1; }
+.ec-total { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.ec-total span, .ec-total b { font-weight: 800; font-size: 17px; }
+.ec-pago { background: #ecfdf3; border-color: #a7f3d0; color: #065f46; }
+.ec-pago span small { color: #047857; }
+.ec-queda { color: #fff; background: #475569; border: 0; padding: 14px; }
+.ec-queda.debo { background: #dc2626; } .ec-queda.favor { background: #16a34a; }
+.ec-queda span, .ec-queda b { font-weight: 800; font-size: 19px; }
+.ec-vacio { color: #94a3b8; padding: 4px 8px; font-size: 14px; }
+.ec-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ec-botones .btn { height: 46px; justify-content: center; }
+@media (max-width: 480px) { .ec-botones { grid-template-columns: 1fr; } }

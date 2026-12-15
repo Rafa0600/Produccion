@@ -79,13 +79,14 @@ export async function formCorte(c = null, preset = {}) {
   if (!tActivos.length) { aviso('Primero cargá al menos un taller activo.', 'error'); return null; }
   if (!aActivos.length) { aviso('Primero cargá al menos un artículo activo.', 'error'); return null; }
   const artSel = aActivos.find((a) => a.id === (c?.articulo_id ?? preset.articulo_id));
-  const bloqueado = c && c.recepciones > 0;
+  const bloqueado = false; // se puede corregir todo, siempre
+  const conRecibidas = c && c.recepciones > 0;
 
   return new Promise((resolver) => {
     abrirModal({
       titulo: c ? `Editar corte N.º ${nCorte(c.numero, c.parte)}` : 'Nuevo corte',
       cuerpo: `
-        ${bloqueado ? `<div class="aviso-form">Este corte ya tiene ${numero(c.recibido)} prendas recibidas: no se puede cambiar taller, artículo ni precio, y la cantidad no puede ser menor a lo recibido.</div>` : ''}
+        ${conRecibidas ? `<div class="aviso-form">Este corte ya trajo ${numero(c.recibido)} prendas. Podés corregir todo: si cambiás el <b>precio</b>, se recalcula lo que ya se le acreditó en la cuenta; si cambiás el <b>taller</b>, esas prendas pasan a la cuenta del taller nuevo.</div>` : ''}
         ${preset.arriba || ''}
         ${!c ? `<p class="muted chico" style="margin-top:0">Registrar el corte no genera movimientos en la cuenta corriente: se acredita recién al recibir las prendas.</p>
         <div class="fila-campos">
@@ -258,11 +259,13 @@ export function formEditarRecepcion(r) {
     abrirModal({
       titulo: `Editar recepción del ${fechaAR(r.fecha)}`,
       cuerpo: `
-        <p class="muted chico" style="margin-top:0">Para cambiar la cantidad, eliminá la recepción y registrala nuevamente.</p>
         <div class="campo"><label>¿Qué día lo recibiste? *</label><input name="fecha" type="date" required value="${esc(r.fecha)}" max="${hoyISO()}"></div>
+        <div class="campo"><label>¿Cuántas prendas trajo? *</label><input name="cantidad" type="number" inputmode="numeric" min="1" step="1" required value="${esc(r.cantidad)}"><span class="ayuda">Se recalcula lo acreditado en la cuenta (prendas × precio del corte).</span></div>
         <div class="campo"><label>Observaciones</label><textarea name="observaciones" maxlength="1000">${esc(r.observaciones)}</textarea></div>`,
       alEnviar: async (f) => {
-        await api(`/recepciones/${r.id}`, { method: 'PUT', body: { fecha: f.fecha.value, observaciones: valor(f, 'observaciones') } });
+        const cantidad = parseInt(f.cantidad.value, 10);
+        if (!cantidad || cantidad < 1) throw new Error('Ingresá una cantidad válida.');
+        await api(`/recepciones/${r.id}`, { method: 'PUT', body: { fecha: f.fecha.value, cantidad, observaciones: valor(f, 'observaciones') } });
         aviso('Recepción actualizada.', 'ok');
         resolver(true);
       },
