@@ -999,9 +999,28 @@ export async function vConfig() {
         <button class="btn btn-primario" type="submit">Guardar configuración</button>
       </div>
     </form>
+    <div class="tarjeta"><div class="tarjeta-cab"><h2>Talleres</h2><button type="button" class="btn btn-primario btn-chico" data-nuevo-taller>${icono('mas')} Agregar taller</button></div>
+      <div class="tarjeta-cuerpo"><p class="muted" style="margin-top:0">Tocá un taller para cambiarle el nombre, el teléfono (para mandarle la cuenta por WhatsApp), el responsable o desactivarlo.</p>
+      <div class="cfg-talleres" data-cfg-talleres>${cargando()}</div></div></div>
     <div class="tarjeta"><div class="tarjeta-cab"><h2>Respaldo de datos</h2></div>
       <div class="tarjeta-cuerpo"><p class="muted" style="margin-top:0">Descargá una copia completa de talleres, artículos, cortes, recepciones, pagos y ajustes en formato JSON. Recomendado una vez por semana (podés guardarla en Google Drive). Cloudflare D1 además guarda automáticamente el historial de los últimos 30 días (Time Travel).</p>
       <a class="btn" href="/api/respaldo" download>${icono('descargar')} Descargar respaldo</a></div></div>`;
+  const pintarTalleres = async () => {
+    const box = V().querySelector('[data-cfg-talleres]');
+    let ts;
+    try { ts = await talleres(true); } catch (e) { return err(box, e); }
+    ts = [...ts].sort((a, b) => (b.activo - a.activo) || (a.orden ?? 999) - (b.orden ?? 999) || a.nombre.localeCompare(b.nombre));
+    box.innerHTML = ts.map((t, i) => `<button type="button" class="cfg-taller ${t.activo ? '' : 'inactivo'}" data-i="${i}">
+      <span class="cfg-t-nom"><b>${esc(t.nombre)}</b><small>${[t.responsable, t.telefono ? '📞 ' + t.telefono : '📞 sin teléfono'].filter(Boolean).map(esc).join(' · ')}</small></span>
+      ${t.activo ? (t.oculto ? '<span class="etq etq-inactivo">oculto</span>' : '') : '<span class="etq etq-inactivo">inactivo</span>'}
+      <span class="cfg-t-ed">✏️</span></button>`).join('') || '<div class="vacio">No hay talleres.</div>';
+    box.onclick = async (e) => {
+      const b = e.target.closest('[data-i]'); if (!b) return;
+      if (await formTaller(ts[+b.dataset.i])) { invalidarCatalogos(); pintarTalleres(); }
+    };
+  };
+  V().querySelector('[data-nuevo-taller]').addEventListener('click', async () => { if (await formTaller()) { invalidarCatalogos(); pintarTalleres(); } });
+  pintarTalleres();
   V().querySelector('[data-form]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;

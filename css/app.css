@@ -621,3 +621,11 @@ tr.fila-envio td { background: #fafbfc; color: #64748b; }
 .tt tfoot td, .tt tfoot th { font-weight: 800; background: #eef2f7; border-bottom: 0; }
 .tt .tt-tot { font-weight: 800; background: #eef2f7; }
 .tt-0 { color: #cbd5e1; }
+
+/* Configuración · talleres */
+.cfg-talleres { display: grid; gap: 8px; }
+.cfg-taller { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 12px; background: #fff; font: inherit; color: inherit; cursor: pointer; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+.cfg-taller:hover { border-color: #94a3b8; }
+.cfg-taller.inactivo { opacity: .6; }
+.cfg-t-nom { flex: 1; display: grid; } .cfg-t-nom b { font-size: 16px; } .cfg-t-nom small { color: var(--texto-2); font-size: 13px; }
+.cfg-t-ed { color: #64748b; }
