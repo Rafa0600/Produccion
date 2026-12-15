@@ -433,11 +433,14 @@ function montarNuevos(cont, nuevos, recargar) {
         }
       }
       let hechos = 0, taller;
+      // Nombre del artículo para que venga escrito solo (del catálogo del Excel; editable).
+      let artsTodo = articulosDe(n);
+      try { const d = await tallesNumero(n.numero); const xs = [...new Set(d.filas.map((f) => f.articulo))]; if (xs.length) artsTodo = xs.join(' + '); } catch { /* queda el del Excel */ }
       for (const [k, p] of partes.entries()) {
         const nombre = p.parte ? `${n.numero}-${p.parte}` : n.corte;
         const arriba = `<div class="aviso-form">Del Excel: <b>${esc(nombre)}</b> · ${numero(p.cantidad)} prendas${partes.length > 1 ? ` · ${k + 1} de ${partes.length}` : ''}<br>
           <span class="chico">${p.articulos.length ? p.articulos.map(esc).join(' · ') : resumen(n)}</span></div>`;
-        const r = await formCorte(null, { numero: n.numero, parte: p.parte, cantidad: p.cantidad, arriba, taller_id: taller });
+        const r = await formCorte(null, { numero: n.numero, parte: p.parte, cantidad: p.cantidad, arriba, taller_id: taller, articulo: p.articulos.length ? p.articulos.join(' + ') : artsTodo });
         if (!r) break;
         hechos++;
         if (!r.en_local) taller = r.taller_id;

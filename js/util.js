@@ -59,18 +59,46 @@ export const numero = (n) => fmtNum.format(n || 0);
 /** Convierte lo que escribe el usuario ("2.000", "2000,50", "$ 1.500,75") a centavos. null si es inválido. */
 export function aCentavos(texto) {
   if (texto === null || texto === undefined) return null;
-  let s = String(texto).replace(/[$\s]/g, '').trim();
+  let s = String(texto).replace(/[$\s]/g, '').replace(/,$/, '').trim();
   if (!s) return null;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
   return Math.round(parseFloat(s) * 100);
 }
-/** Centavos a texto editable ("2000" o "2000,50") */
+/** Centavos a texto editable con puntos de miles ("2.000" o "2.000,50") */
 export function centavosATexto(c) {
   if (c === null || c === undefined) return '';
   const p = c / 100;
-  return Number.isInteger(p) ? String(p) : p.toFixed(2).replace('.', ',');
+  const [ent, dec] = p.toFixed(2).split('.');
+  return conPuntos(ent) + (dec === '00' ? '' : ',' + dec);
+}
+/** "1000000" → "1.000.000" */
+export const conPuntos = (digitos) => String(digitos).replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+/** Lee un entero escrito con puntos ("2.000" → 2000). NaN si no hay número. */
+export const leerEntero = (v) => parseInt(String(v ?? '').replace(/[.\s]/g, ''), 10);
+
+// Al escribir en un campo con data-miles (cantidades) o data-plata (montos, con coma decimal)
+// se ponen solos los puntos de miles: 2000 → 2.000 · 1000000 → 1.000.000 · 2000,5 → 2.000,5
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement) || !(el.hasAttribute('data-miles') || el.hasAttribute('data-plata'))) return;
+    const plata = el.hasAttribute('data-plata');
+    const v = el.value;
+    const pos = el.selectionStart ?? v.length;
+    const cuenta = (t) => (t.match(plata ? /[\d,]/g : /\d/g) || []).length;   // dígitos (y coma) antes del cursor
+    const antes = cuenta(v.slice(0, pos));
+    let ent = v, dec = null;
+    if (plata && v.includes(',')) { const i = v.indexOf(','); ent = v.slice(0, i); dec = v.slice(i + 1).replace(/\D/g, '').slice(0, 2); }
+    ent = ent.replace(/\D/g, '');
+    const nuevo = (ent ? conPuntos(ent) : (dec !== null ? '0' : '')) + (dec !== null ? ',' + dec : '');
+    if (nuevo === v) return;
+    el.value = nuevo;
+    let k = 0, p = 0;
+    while (p < nuevo.length && k < antes) { if (/[\d,]/.test(nuevo[p]) && (plata || nuevo[p] !== ',')) k++; p++; }
+    try { el.setSelectionRange(p, p); } catch { /* algunos tipos no dejan */ }
+  });
 }
 
 // ── Fechas ──

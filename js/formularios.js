@@ -1,5 +1,5 @@
 // Formularios (modales) reutilizados en varias pantallas.
-import { api, esc, pesos, numero, aCentavos, centavosATexto, hoyISO, fechaAR, nCorte } from './util.js';
+import { api, esc, pesos, numero, aCentavos, centavosATexto, conPuntos, leerEntero, hoyISO, fechaAR, nCorte } from './util.js';
 import { abrirModal, aviso, opciones } from './ui.js';
 import { S, puede, talleres, articulos, invalidarCatalogos } from './nucleo.js';
 
@@ -71,14 +71,35 @@ export function formArticulo(a = null) {
 
 // ───────── Corte ─────────
 const txtArticulo = (a) => `${a.codigo} – ${a.nombre}`;
+// Artículo nuevo escrito a mano en el corte: código automático (A001, A002…).
+async function crearArticulo(nombre, lista) {
+  const max = lista.reduce((m, a) => { const k = /^A(\d+)$/i.exec(a.codigo || ''); return k ? Math.max(m, +k[1]) : m; }, 0);
+  for (let i = 1; i <= 5; i++) {
+    const codigo = 'A' + String(max + i).padStart(3, '0');
+    try {
+      const r = await api('/articulos', { method: 'POST', body: { codigo, nombre } });
+      invalidarCatalogos();
+      const a = { id: r.id, codigo, nombre, activo: 1 };
+      lista.push(a);
+      return a;
+    } catch (e) { if (!/código/i.test(e.message)) throw e; }
+  }
+  throw new Error('No se pudo crear el artículo nuevo.');
+}
 
 export async function formCorte(c = null, preset = {}) {
   const [ts, as] = await Promise.all([talleres(), articulos()]);
   const tActivos = ts.filter((t) => t.activo || t.id === c?.taller_id);
   const aActivos = as.filter((a) => a.activo || a.id === c?.articulo_id);
   if (!tActivos.length) { aviso('Primero cargá al menos un taller activo.', 'error'); return null; }
-  if (!aActivos.length) { aviso('Primero cargá al menos un artículo activo.', 'error'); return null; }
   const artSel = aActivos.find((a) => a.id === (c?.articulo_id ?? preset.articulo_id));
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  // Se busca por nombre (o "A007 – Nombre" / código); si no está, al guardar se crea.
+  const buscarArt = (t) => {
+    const n = norm(t);
+    return as.find((a) => norm(a.nombre) === n && a.activo) || as.find((a) => norm(a.nombre) === n)
+      || as.find((a) => norm(txtArticulo(a)) === n || norm(a.codigo) === n);
+  };
   const bloqueado = false; // se puede corregir todo, siempre
   const conRecibidas = c && c.recepciones > 0;
 
@@ -96,21 +117,23 @@ export async function formCorte(c = null, preset = {}) {
         <div class="campo"><label>¿Dónde está el corte?</label>
           <select name="taller_id" ${bloqueado ? 'disabled' : ''}>${opciones(tActivos.filter((t) => !t.oculto || t.id === c?.taller_id), c?.en_local ? '' : (c?.taller_id ?? preset.taller_id), { vacio: '🔴 Todavía en el local (no se lo llevaron)' })}</select>
           <span class="ayuda">Si ya se lo llevaste a un taller, elegilo.</span></div>
-        <div class="campo"><label>Artículo * <span class="muted">(escribí código o nombre)</span></label>
-          <input name="articulo" list="dl-articulos" autocomplete="off" required ${bloqueado ? 'disabled' : ''} value="${esc(artSel ? txtArticulo(artSel) : '')}" placeholder="Buscar artículo…">
-          <datalist id="dl-articulos">${aActivos.map((a) => `<option value="${esc(txtArticulo(a))}">${esc(a.tipo_prenda || '')}</option>`).join('')}</datalist></div>
+        <div class="campo"><label>Artículo *</label>
+          <input name="articulo" list="dl-articulos" autocomplete="off" required value="${esc(artSel ? artSel.nombre : (preset.articulo || ''))}" placeholder="Ej: Short Dama Cey">
+          <datalist id="dl-articulos">${aActivos.map((a) => `<option value="${esc(a.nombre)}"></option>`).join('')}</datalist>
+          <span class="ayuda">${preset.articulo ? 'Viene del Excel. ' : ''}Escribí lo que quieras (ej: “Short Dama Cey + retazos”): si no existe, se crea solo.</span></div>
         <div class="campo" data-fecha-envio style="max-width:260px"><label>¿Qué día se lo llevaron al taller?</label><input name="fecha_envio" type="date" value="${esc(c ? c.fecha_envio || (c.en_local ? hoyISO() : '') : hoyISO())}" max="${hoyISO()}"><span class="ayuda">Queda en la cuenta del taller como “corte mandado”, sin plata.</span></div>
         <div class="fila-campos">
-          <div class="campo"><label>Cantidad de prendas *</label><input name="cantidad" type="number" inputmode="numeric" min="${bloqueado ? c.recibido : 1}" step="1" required value="${c?.cantidad ?? preset.cantidad ?? ''}"></div>
-          <div class="campo"><label>Precio de confección por unidad (ARS) *</label><input name="precio" inputmode="decimal" required ${bloqueado ? 'disabled' : ''} value="${esc(centavosATexto(c?.precio_unitario))}" placeholder="Ej: 2000 o 2000,50"><span class="ayuda" data-sugerencia></span></div>
+          <div class="campo"><label>Cantidad de prendas *</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${esc(conPuntos(c?.cantidad ?? preset.cantidad ?? ''))}"></div>
+          <div class="campo"><label>Precio de confección por unidad (ARS)</label><input name="precio" inputmode="decimal" data-plata autocomplete="off" ${bloqueado ? 'disabled' : ''} value="${esc(c && c.precio_unitario ? centavosATexto(c.precio_unitario) : '')}" placeholder="Ej: 2.000 (lo podés poner después)"><span class="ayuda" data-sugerencia></span></div>
         </div>
         <div class="calculo"><span>Total del corte <span class="muted chico">(cantidad × precio unitario)</span></span><strong data-total>$ 0,00</strong></div>
         <div class="campo"><label>📄 Link del PDF (Drive)</label><input name="pdf_url" type="url" inputmode="url" placeholder="https://drive.google.com/…" value="${esc(c?.pdf_url || '')}"><span class="ayuda">En Drive: tocá el PDF → Compartir → Copiar vínculo, y pegalo acá. Después, manteniendo apretado el corte se abre al toque.</span></div>
         <div class="campo"><label>Observaciones</label><textarea name="observaciones" maxlength="2000">${esc(c ? c.observaciones : preset.observaciones)}</textarea></div>`,
       alAbrir: (el) => {
         const f = el.querySelector('form');
+        if (!artSel && preset.articulo) setTimeout(() => f.articulo.dispatchEvent(new Event('change')), 0);
         const recalcular = () => {
-          const cant = parseInt(f.cantidad.value, 10) || 0;
+          const cant = leerEntero(f.cantidad.value) || 0;
           const pr = aCentavos(f.precio.value) || 0;
           el.querySelector('[data-total]').textContent = pesos(cant * pr);
         };
@@ -121,7 +144,7 @@ export async function formCorte(c = null, preset = {}) {
         f.precio.addEventListener('input', recalcular);
         // Sugerir el último precio usado para ese artículo
         const sugerir = async () => {
-          const art = aActivos.find((a) => txtArticulo(a) === f.articulo.value);
+          const art = buscarArt(f.articulo.value);
           const ayuda = el.querySelector('[data-sugerencia]');
           ayuda.textContent = '';
           if (!art || bloqueado) return;
@@ -159,12 +182,14 @@ export async function formCorte(c = null, preset = {}) {
         recalcular();
       },
       alEnviar: async (f) => {
-        const art = bloqueado ? artSel : aActivos.find((a) => txtArticulo(a) === f.articulo.value.trim());
-        if (!art) throw new Error('Seleccioná un artículo de la lista.');
-        const cantidad = parseInt(f.cantidad.value, 10);
+        const nombreArt = f.articulo.value.trim().replace(/\s+/g, ' ');
+        if (!nombreArt) throw new Error('Escribí el artículo.');
+        let art = buscarArt(nombreArt);
+        if (!art) art = await crearArticulo(nombreArt, as);
+        const cantidad = leerEntero(f.cantidad.value);
         if (!cantidad || cantidad < 1) throw new Error('Ingresá una cantidad válida.');
-        const precio = bloqueado ? c.precio_unitario : aCentavos(f.precio.value);
-        if (precio === null) throw new Error('Ingresá un precio válido (ej: 2000 o 2000,50).');
+        const precio = bloqueado ? c.precio_unitario : (f.precio.value.trim() ? aCentavos(f.precio.value) : 0);
+        if (precio === null) throw new Error('El precio no es válido (ej: 2.000 o 2.000,50). Si no lo sabés, dejalo vacío.');
         const datos = {
           taller_id: bloqueado ? c.taller_id : (Number(f.taller_id.value) || null),
           pdf_url: f.pdf_url.value.trim() || null,
@@ -200,7 +225,7 @@ export function formRecepcion(c) {
         <div class="fila-campos">
           <div class="campo"><label>¿Qué día lo recibiste? *</label><input name="fecha" type="date" required value="${hoyISO()}" min="${esc(c.fecha_envio || '')}" max="${hoyISO()}"></div>
           <div class="campo"><label>¿Cuántas prendas trajo? *</label>
-            <input name="cantidad" type="number" inputmode="numeric" min="1" step="1" required value="${pendiente > 0 ? pendiente : ''}">
+            <input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${pendiente > 0 ? conPuntos(pendiente) : ''}">
             <span class="ayuda">Viene puesto el total que falta. Si trajo menos, cambialo.</span></div>
         </div>
         <div class="calculo"><span>Esto se suma a lo que le debés al taller</span><strong data-importe>$ 0,00</strong></div>
@@ -218,7 +243,7 @@ export function formRecepcion(c) {
       alAbrir: (el) => {
         const f = el.querySelector('form');
         const act = () => {
-          const n = parseInt(f.cantidad.value, 10) || 0;
+          const n = leerEntero(f.cantidad.value) || 0;
           el.querySelector('[data-importe]').textContent = pesos(n * c.precio_unitario);
           el.querySelector('[data-excedente]').hidden = !(n > pendiente);
           el.querySelector('[data-quedan]').textContent = n > 0
@@ -230,7 +255,7 @@ export function formRecepcion(c) {
         act();
       },
       alEnviar: async (f) => {
-        const cantidad = parseInt(f.cantidad.value, 10);
+        const cantidad = leerEntero(f.cantidad.value);
         if (!f.fecha.value) throw new Error('Ingresá la fecha de recepción.');
         if (f.fecha.value > hoyISO()) throw new Error('La fecha no puede ser futura.');
         if (!cantidad || cantidad < 1) throw new Error('Ingresá la cantidad recibida.');
@@ -261,10 +286,10 @@ export function formEditarRecepcion(r) {
       titulo: `Editar recepción del ${fechaAR(r.fecha)}`,
       cuerpo: `
         <div class="campo"><label>¿Qué día lo recibiste? *</label><input name="fecha" type="date" required value="${esc(r.fecha)}" max="${hoyISO()}"></div>
-        <div class="campo"><label>¿Cuántas prendas trajo? *</label><input name="cantidad" type="number" inputmode="numeric" min="1" step="1" required value="${esc(r.cantidad)}"><span class="ayuda">Se recalcula lo acreditado en la cuenta (prendas × precio del corte).</span></div>
+        <div class="campo"><label>¿Cuántas prendas trajo? *</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${esc(conPuntos(r.cantidad))}"><span class="ayuda">Se recalcula lo acreditado en la cuenta (prendas × precio del corte).</span></div>
         <div class="campo"><label>Observaciones</label><textarea name="observaciones" maxlength="1000">${esc(r.observaciones)}</textarea></div>`,
       alEnviar: async (f) => {
-        const cantidad = parseInt(f.cantidad.value, 10);
+        const cantidad = leerEntero(f.cantidad.value);
         if (!cantidad || cantidad < 1) throw new Error('Ingresá una cantidad válida.');
         await api(`/recepciones/${r.id}`, { method: 'PUT', body: { fecha: f.fecha.value, cantidad, observaciones: valor(f, 'observaciones') } });
         aviso('Recepción actualizada.', 'ok');
@@ -298,7 +323,7 @@ export async function formMovimiento(tipo = 'pago', preset = {}, mov = null) {
           <span class="ayuda" data-saldo></span></div>
         <div class="fila-campos">
           <div class="campo"><label>Fecha *</label><input name="fecha" type="date" required value="${esc(mov?.fecha || hoyISO())}"></div>
-          <div class="campo"><label>Importe (ARS) *</label><input name="importe" inputmode="decimal" required value="${esc(centavosATexto(mov?.importe))}" placeholder="Ej: 100000"></div>
+          <div class="campo"><label>Importe (ARS) *</label><input name="importe" inputmode="decimal" data-plata autocomplete="off" required value="${esc(centavosATexto(mov?.importe))}" placeholder="Ej: 100000"></div>
         </div>
         <div class="campo" data-solo="pago"><label>Medio de pago *</label>
           <select name="medio_pago">${opciones(medios.map((m) => ({ id: m, nombre: m })), mov?.medio_pago, { vacio: '— Seleccionar —' })}
