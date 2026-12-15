@@ -9,6 +9,12 @@ import { elegirArticulos } from './partes.js';
 
 export const COLOR = { local: 'rojo', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
 export const TEXTO_ESTADO = { local: 'En el local', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
+// Días desde una fecha YYYY-MM-DD hasta hoy (hora Argentina): "hoy", "1 día", "8 días".
+export function hace(iso) {
+  const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const d = Math.round((Date.parse(hoy) - Date.parse(String(iso).slice(0, 10))) / 864e5);
+  return d <= 0 ? 'hoy' : d === 1 ? '1 día' : `${d} días`;
+}
 export const punto = (estado) => `<span class="punto ${COLOR[estado] || 'gris'}" title="${TEXTO_ESTADO[estado] || ''}"></span>`;
 
 /** Leyenda de los colores, para poner arriba de la lista. */
@@ -103,7 +109,7 @@ function detalle(c) {
 export function montarCortesColor(cont, cortes, op = {}) {
   const estilo = op.estilo || 'renglon';
   if (!cortes.length) { cont.innerHTML = `<div class="vacio">${op.vacio || 'No hay cortes para mostrar.'}</div>`; return; }
-  const estadoTxt = (c) => `${TEXTO_ESTADO[c.estado]}${c.estado === 'pendiente' && c.recibido ? ` · faltan ${numero(c.pendiente)}` : ''}`;
+  const estadoTxt = (c) => `${TEXTO_ESTADO[c.estado]}${c.estado === 'pendiente' && c.fecha_envio ? ` <span class="cc-dias">${hace(c.fecha_envio) === 'hoy' ? 'desde hoy' : 'hace ' + hace(c.fecha_envio)}</span>` : ''}${c.estado === 'pendiente' && c.recibido ? ` · faltan ${numero(c.pendiente)}` : ''}`;
   cont.innerHTML = `<div class="cc-lista ${estilo === 'tarjeta' ? 'tarj' : 'renglon'}">${cortes.map((c, i) => estilo === 'tarjeta' ? `
     <div class="cc-item ${COLOR[c.estado]}" data-i="${i}">
       <button type="button" class="cc-cab">

@@ -2,10 +2,13 @@
 // Se ve en pantalla, se manda por WhatsApp como TEXTO o como IMAGEN, y se imprime en la ticketera.
 import { api, esc, pesos, numero, fechaAR, hoyISO } from './util.js';
 import { abrirModal, aviso } from './ui.js';
+import { hace } from './cortes-color.js';
 
 const sal = (v) => (v < 0 ? '− ' : '') + pesos(Math.abs(v));
 const corta = (f) => fechaAR(f).slice(0, 5);
 const diaAntes = (f) => new Date(Date.parse(f + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+// Para "Faltan cortes" (pantalla e imagen, no el texto): 12/12 · 660 u · 3 días
+const datoFalta = (c) => [c.fecha_envio ? corta(c.fecha_envio) : '', `${numero(c.faltan ?? c.cantidad)} u`, c.fecha_envio ? (hace(c.fecha_envio) === 'hoy' ? 'hoy' : hace(c.fecha_envio)) : ''].filter(Boolean).join(' · ');
 const diaTxt = (e) => (e.es_hoy ? 'hoy' : 'el ' + corta(e.hasta));
 const favor = (v) => (v < 0 ? ' · a favor de MIKRA' : '');
 const quedaTxt = (v) => (v > 0 ? 'Queda (te debo)' : v < 0 ? 'A favor de MIKRA' : 'Queda');
@@ -61,7 +64,7 @@ function vistaHTML(e) {
     ${e.pagos.length > 1 ? fila('Total abonado', '− ' + pesos(e.abonado), 'ec-pago') : ''}
     ${fila(quedaTxt(e.queda), pesos(Math.abs(e.queda)), 'ec-queda ' + (e.queda > 0 ? 'debo' : e.queda < 0 ? 'favor' : ''))}
     ${e.pendientes.length ? `<div class="ec-tit">Faltan cortes (${e.pendientes.length})</div>
-      <div class="ec-lista">${e.pendientes.map((c) => `<div><b>${esc(c.corte)}</b> ${esc(c.articulo)}</div>`).join('')}</div>` : ''}
+      <div class="ec-lista">${e.pendientes.map((c) => `<div><b>${esc(c.corte)}</b> ${esc(c.articulo)} <small>${esc(datoFalta(c))}</small></div>`).join('')}</div>` : ''}
     ${e.llevados_hoy.length ? `<div class="ec-tit">Cortes que te entregué ${diaTxt(e)} (${e.llevados_hoy.length})</div>
       <div class="ec-lista hoy">${e.llevados_hoy.map((c) => `<div><b>${esc(c.corte)}</b> ${esc(c.articulo)} <small>${numero(c.cantidad)} u</small></div>`).join('')}</div>` : ''}
   </div>`;
@@ -83,7 +86,7 @@ export async function imagenPNG(e) {
   else add('vacio', 'Sin pagos en este período');
   if (e.pagos.length > 1) add('pago', 'Total abonado', '− ' + pesos(e.abonado));
   add('queda', quedaTxt(e.queda).toUpperCase(), pesos(Math.abs(e.queda)));
-  if (e.pendientes.length) { add('tit', `FALTAN CORTES (${e.pendientes.length})`); for (const c of e.pendientes) add('item', `${c.corte}  ${c.articulo}`); }
+  if (e.pendientes.length) { add('tit', `FALTAN CORTES (${e.pendientes.length})`); for (const c of e.pendientes) add('item', `${c.corte}  ${c.articulo}`, datoFalta(c)); }
   if (e.llevados_hoy.length) { add('tit', `CORTES QUE TE ENTREGUÉ ${diaTxt(e).toUpperCase()} (${e.llevados_hoy.length})`); for (const c of e.llevados_hoy) add('itemhoy', `${c.corte}  ${c.articulo}`, `${numero(c.cantidad)} u`); }
   const alto = { ant: 96, tit: 64, corte: 92, vacio: 60, total: 104, pago: 84, queda: 140, item: 58, itemhoy: 58 };
   const H = 190 + filas.reduce((s, f) => s + alto[f.tipo] + 10, 0) + 70;

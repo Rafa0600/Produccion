@@ -201,7 +201,10 @@ export async function vTaller(id, pestana = 'cortes') {
     const n = (e) => base.filter((c) => !e || c.estado === e).length;
     cont.querySelector('[data-chips]').innerHTML = [['', 'Todos'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']].map(([e, x]) =>
       `<button type="button" class="chip ${fTaller.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${x} <span>${n(e)}</span></button>`).join('');
-    const l = base.filter((c) => !fTaller.estado || c.estado === fTaller.estado);
+    // Primero los que están en el taller (amarillos), después los entregados (verdes); cada grupo por número, del más nuevo.
+    const ORD = { pendiente: 0, local: 1, finalizado: 2, anulado: 3 };
+    const l = base.filter((c) => !fTaller.estado || c.estado === fTaller.estado)
+      .sort((a, b) => (ORD[a.estado] ?? 9) - (ORD[b.estado] ?? 9) || b.numero - a.numero || String(a.parte).localeCompare(String(b.parte)));
     montarCortesColor(cont.querySelector('[data-lista]'), l, { estilo: 'tarjeta', alCambiar: () => vTaller(id), vacio: 'Este taller no tiene cortes con estos filtros.' });
   };
   cont.querySelector('[data-art]').addEventListener('change', (e) => { fTaller.articulo_id = e.target.value; dibujar(); });
