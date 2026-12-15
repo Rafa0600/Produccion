@@ -542,10 +542,19 @@ tr.fila-envio td { background: #fafbfc; color: #64748b; }
 .etq-local { background: var(--error-suave); color: var(--error); }
 
 /* Cortes nuevos del Excel, para asignar */
-.nuevos-caja { margin: 12px 12px 0; padding: 14px; border-radius: 16px; background: linear-gradient(180deg, #eef4ff, #e3edff); border: 1px solid #bfd3ff;
+.nuevos-caja { margin: 0 0 12px; padding: 14px; border-radius: 16px; background: linear-gradient(180deg, #eef4ff, #e3edff); border: 1px solid #bfd3ff;
   box-shadow: 0 3px 10px rgba(37,99,235,.12); }
-.nuevos-tit { font-weight: 800; font-size: 17px; color: #1e3a8a; display: flex; align-items: center; gap: 8px; }
-.nuevos-tit span { background: #2563eb; color: #fff; border-radius: 99px; padding: 1px 10px; font-size: 14px; }
+.nuevos-caja { padding: 0; overflow: hidden; }
+.nuevos-boton { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; background: none; border: 0; font: inherit; color: #1e3a8a; text-align: left; cursor: pointer; }
+.nb-ico { font-size: 26px; }
+.nb-txt { flex: 1; display: grid; } .nb-txt b { font-size: 18px; } .nb-txt small { font-size: 13px; color: #475569; }
+.nb-n { background: #2563eb; color: #fff; border-radius: 99px; min-width: 32px; height: 32px; display: grid; place-items: center; font-weight: 800; font-size: 16px; padding: 0 8px; }
+.nb-flecha { font-size: 28px; color: #1e3a8a; transition: transform .15s; }
+.nuevos-caja.abierta .nb-flecha { transform: rotate(90deg); }
+.nuevos-lista { padding: 0 14px 14px; }
+.boton-asignar { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(180deg, #eef4ff, #dbe7ff); border: 1px solid #bfd3ff;
+  color: #1e3a8a; text-decoration: none; box-shadow: 0 3px 10px rgba(37,99,235,.15); font-size: 18px; }
+.boton-asignar b { flex: 1; } .boton-asignar span:first-child { font-size: 24px; }
 .nuevos-ayuda { margin: 6px 0 12px; font-size: 13.5px; color: #334155; }
 .nuevo-item { background: #fff; border: 1px solid #dbe4f3; border-left: 7px solid #2563eb; border-radius: 14px; padding: 12px; margin-top: 10px;
   box-shadow: 0 2px 6px rgba(15,23,42,.06); }

@@ -37,7 +37,7 @@ export async function vPanel() {
     V().querySelector('[data-k=cortes]').innerHTML = `${punto('pendiente')} ${numero(k.cortes_pendientes)} en talleres${k.cortes_local ? ` &nbsp;${punto('local')} ${numero(k.cortes_local)} en el local` : ''}`;
     V().querySelector('[data-k=talleres]').textContent = `Les debés ${pesos(k.saldo_total)}`;
     const nuevos = await api('/cortes-nuevos').catch(() => []);
-    if (nuevos.length && vigente(nav)) V().querySelector('[data-k=cortes]').insertAdjacentHTML('beforeend', ` &nbsp;<span class="etq-nuevos">🆕 ${nuevos.length} para asignar</span>`);
+    if (nuevos.length && vigente(nav)) V().querySelector('.boton-grande.cortes').insertAdjacentHTML('afterend', `<a class="boton-asignar" href="#/cortes?asignar=1"><span>🆕</span><b>Cortes a asignar</b><span class="nb-n">${nuevos.length}</span><span class="bg-flecha">›</span></a>`);
   } catch { /* los botones igual funcionan */ }
 }
 
@@ -314,16 +314,16 @@ export async function vCortes(params) {
   titulo('Cortes', 'Cada renglón es un corte. <b>Tocalo</b> para ver los detalles y tocalo otra vez para cerrarlo. <b>Mantenelo apretado</b> para abrir su PDF.');
   const agregar = async () => { if (await formCorte(null, { taller_id: fCortes.taller_id })) cargar(); };
   acciones([{ texto: 'Agregar corte', icono: 'mas', clase: 'btn-primario', rol: 'operador', accion: agregar }], icono);
+  asignarAbierto = !!params.get('asignar');
   if (params.get('estado') !== null) fCortes.estado = params.get('estado') === 'todos' ? '' : params.get('estado');
   fCortes.taller_id = params.get('taller') || '';
   fCortes.articulo_id = params.get('articulo') || '';
-  V().innerHTML = `<div class="tarjeta">
+  V().innerHTML = `<div data-nuevos></div><div class="tarjeta">
     <div class="cc-filtros">
       <input data-q type="search" placeholder="🔍 Buscar N.º, modelo o taller…" value="${esc(fCortes.q)}" autocomplete="off">
       <div class="chips" data-chips></div>
       <div class="cc-aviso" data-aviso hidden></div>
     </div>
-    <div data-nuevos></div>
     <div data-lista>${cargando()}</div></div>`;
   let todos = [];
   const norm = (x) => String(x || '').toLowerCase().replace(/^n\.?º?\s*/, '').replace(/[\s-]/g, '');
@@ -356,20 +356,25 @@ export async function vCortes(params) {
 
 
 // Cortes que entraron solos desde el Excel (hoja "ingresos"): esperan que les digas dónde están.
+let asignarAbierto = false;
 function montarNuevos(cont, nuevos, recargar) {
   if (!nuevos.length) { cont.innerHTML = ''; return; }
   const resumen = (n) => n.detalle.slice().sort((a, b) => b.u - a.u).map((d) => `${esc(d.a)} <b>${numero(d.u)}</b>`).join(' · ');
-  cont.innerHTML = `<div class="nuevos-caja">
-    <div class="nuevos-tit">🆕 Nuevos del Excel · para asignar <span>${nuevos.length}</span></div>
-    <p class="nuevos-ayuda">Entraron solos desde la hoja “ingresos”. Tocá <b>Asignar</b> y elegí si sigue en el local o a qué taller fue, el modelo y el precio.</p>
+  cont.innerHTML = `<div class="nuevos-caja ${asignarAbierto ? 'abierta' : ''}">
+    <button type="button" class="nuevos-boton" data-toggle aria-expanded="${asignarAbierto}">
+      <span class="nb-ico">🆕</span><span class="nb-txt"><b>Cortes a asignar</b><small>Llegaron del Excel · tocá para ${asignarAbierto ? 'cerrar' : 'verlos'}</small></span>
+      <span class="nb-n">${nuevos.length}</span><span class="nb-flecha">›</span></button>
+    <div class="nuevos-lista" ${asignarAbierto ? '' : 'hidden'}>
+    <p class="nuevos-ayuda">Tocá <b>Asignar</b> y elegí si sigue en el local o a qué taller fue, el modelo y el precio.</p>
     ${nuevos.map((n, i) => `<div class="nuevo-item">
       <div class="nuevo-cab"><span class="cc-num">${esc(n.corte)}</span>
         <span class="cc-medio"><span class="cc-art">${numero(n.cantidad)} prendas</span>
         <span class="cc-estado">${n.fecha ? 'Cargado el ' + fechaAR(n.fecha) : ''}${n.pdf_drive ? ` · <a href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 PDF</a>` : ''}</span></span></div>
       <div class="nuevo-det">${resumen(n)}</div>
       ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button><button type="button" class="btn-link" data-descartar="${i}">No es un corte / descartar</button></div>` : ''}
-    </div>`).join('')}</div>`;
+    </div>`).join('')}</div></div>`;
   cont.onclick = async (e) => {
+    if (e.target.closest('[data-toggle]')) { asignarAbierto = !asignarAbierto; montarNuevos(cont, nuevos, recargar); return; }
     const a = e.target.closest('[data-asignar]');
     const d = e.target.closest('[data-descartar]');
     if (a) {
