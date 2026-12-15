@@ -2,7 +2,7 @@
 import { api, esc, pesos, numero, fechaAR, fechaHoraAR, hoyISO, inicioMesISO, mesCorto, descargarCSV, csvPesos, debounce, nCorte } from './util.js';
 import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, etqTipo, NOMBRE_TIPO, queSaldo, progreso, montarTabla, opciones, tj } from './ui.js';
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
-import { montarCortesColor, punto } from './cortes-color.js';
+import { montarCortesColor, punto, tablaTalles } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
@@ -355,6 +355,16 @@ export async function vCortes(params) {
 
 // Cortes que entraron solos desde el Excel (hoja "ingresos"): esperan que les digas dónde están.
 let asignarAbierto = false;
+const cacheNum = new Map();
+const tallesNumero = (n) => { if (!cacheNum.has(n)) cacheNum.set(n, api(`/talles/${n}`).catch((e) => { cacheNum.delete(n); throw e; })); return cacheNum.get(n); };
+// Del Excel viene "Short Dama Cey Negro": como respaldo, mostrar los nombres sin repetir.
+const articulosDe = (n) => {
+  const ns = [...new Set(n.detalle.map((d) => d.a))];
+  const pal = ns.map((x) => x.split(' '));
+  const com = [];
+  for (let i = 0; pal.length > 1 && pal.every((p) => p[i] && p[i] === pal[0][i]); i++) com.push(pal[0][i]);
+  return com.length >= 2 ? com.join(' ') : ns.slice(0, 3).join(' · ') + (ns.length > 3 ? '…' : '');
+};
 function montarNuevos(cont, nuevos, recargar) {
   if (!nuevos.length) { cont.innerHTML = ''; return; }
   const resumen = (n) => n.detalle.slice().sort((a, b) => b.u - a.u).map((d) => `${esc(d.a)} <b>${numero(d.u)}</b>`).join(' · ');
@@ -365,14 +375,33 @@ function montarNuevos(cont, nuevos, recargar) {
     <div class="nuevos-lista" ${asignarAbierto ? '' : 'hidden'}>
     <p class="nuevos-ayuda">Tocá <b>Asignar</b> y elegí si sigue en el local o a qué taller fue, el modelo y el precio.</p>
     ${nuevos.map((n, i) => `<div class="nuevo-item">
-      <div class="nuevo-cab"><span class="cc-num">${esc(n.corte)}</span>
-        <span class="cc-medio"><span class="cc-art">${numero(n.cantidad)} prendas</span>
-        <span class="cc-estado">${n.fecha ? 'Cargado el ' + fechaAR(n.fecha) : ''}${n.pdf_drive ? ` · <a href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 PDF</a>` : ''}</span></span></div>
-      <div class="nuevo-det">${resumen(n)}</div>
+      <button type="button" class="nuevo-cab" data-ver="${i}"><span class="cc-num">${esc(n.corte)}</span>
+        <span class="cc-medio"><span class="cc-art" data-arts="${i}">${esc(articulosDe(n))}</span>
+        <span class="cc-estado">${numero(n.cantidad)} prendas${n.fecha ? ' · cargado el ' + fechaAR(n.fecha) : ''}</span></span>
+        <span class="nb-flecha">›</span></button>
+      <div class="nuevo-det" data-det="${i}" hidden></div>
+      ${n.pdf_drive ? `<a class="nuevo-pdf" href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 Ver PDF</a>` : ''}
       ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button><button type="button" class="btn-link" data-descartar="${i}">No es un corte / descartar</button></div>` : ''}
     </div>`).join('')}</div></div>`;
+  // Nombres de los artículos (del catálogo, vía la tabla de talles); hasta que llegan, los del Excel.
+  if (asignarAbierto) nuevos.forEach((n, i) => tallesNumero(n.numero).then((d) => {
+    const arts = [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
+    const el = cont.querySelector(`[data-arts="${i}"]`);
+    if (el && arts.length) el.textContent = arts.join(' · ');
+  }).catch(() => {}));
   cont.onclick = async (e) => {
     if (e.target.closest('[data-toggle]')) { asignarAbierto = !asignarAbierto; montarNuevos(cont, nuevos, recargar); return; }
+    const v = e.target.closest('[data-ver]');
+    if (v) {
+      const it = v.closest('.nuevo-item'); const det = it.querySelector('[data-det]');
+      const abrir = det.hidden; det.hidden = !abrir; it.classList.toggle('abierto', abrir);
+      if (abrir && !det.dataset.ok) {
+        det.innerHTML = '<p class="muted chico">Cargando colores y talles…</p>';
+        try { const d = await tallesNumero(nuevos[+v.dataset.ver].numero); det.innerHTML = tablaTalles(d.filas); det.dataset.ok = '1'; }
+        catch (er) { det.innerHTML = `<p class="muted chico">${esc(er.message)}</p>`; }
+      }
+      return;
+    }
     const a = e.target.closest('[data-asignar]');
     const d = e.target.closest('[data-descartar]');
     if (a) {
