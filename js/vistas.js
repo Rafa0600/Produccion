@@ -4,7 +4,7 @@ import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, et
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
 import { montarCortesColor, punto, tablaTalles } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
-import { dividirEnPartes } from './partes.js';
+import { elegirPartes } from './partes.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
 const V = () => document.getElementById('vista');
@@ -378,7 +378,7 @@ function montarNuevos(cont, nuevos, recargar) {
     ${nuevos.map((n, i) => `<div class="nuevo-item">
       <button type="button" class="nuevo-cab" data-ver="${i}"><span class="cc-num">${esc(n.corte)}</span>
         <span class="cc-medio"><span class="cc-art" data-arts="${i}">${esc(articulosDe(n))}</span>
-        <span class="cc-estado">${numero(n.cantidad)} prendas${n.fecha ? ' · cargado el ' + fechaAR(n.fecha) : ''}</span></span>
+        <span class="cc-estado">${n.faltan ? `Faltan asignar: <b>${n.faltan.map((p) => n.numero + '-' + p.parte).join(', ')}</b> · ${numero(n.faltan.reduce((s, p) => s + p.cantidad, 0))} u` : `${numero(n.cantidad)} prendas${n.fecha ? ' · cargado el ' + fechaAR(n.fecha) : ''}`}</span></span>
         <span class="nb-flecha">›</span></button>
       <div class="nuevo-det" data-det="${i}" hidden></div>
       ${n.pdf_drive ? `<a class="nuevo-pdf" href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 Ver PDF</a>` : ''}
@@ -386,7 +386,7 @@ function montarNuevos(cont, nuevos, recargar) {
     </div>`).join('')}</div></div>`;
   // Nombres de los artículos (del catálogo, vía la tabla de talles); hasta que llegan, los del Excel.
   if (asignarAbierto) nuevos.forEach((n, i) => tallesNumero(n.numero).then((d) => {
-    const arts = [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
+    const arts = n.faltan ? n.faltan.flatMap((p) => p.articulos) : [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
     const el = cont.querySelector(`[data-arts="${i}"]`);
     if (el && arts.length) el.textContent = arts.join(' · ');
   }).catch(() => {}));
@@ -398,7 +398,11 @@ function montarNuevos(cont, nuevos, recargar) {
       const abrir = det.hidden; det.hidden = !abrir; it.classList.toggle('abierto', abrir);
       if (abrir && !det.dataset.ok) {
         det.innerHTML = '<p class="muted chico">Cargando colores y talles…</p>';
-        try { const d = await tallesNumero(nuevos[+v.dataset.ver].numero); det.innerHTML = tablaTalles(d.filas); det.dataset.ok = '1'; }
+        try {
+          const nv = nuevos[+v.dataset.ver]; const d = await tallesNumero(nv.numero);
+          const filas = nv.faltan ? d.filas.filter((f) => nv.faltan.some((p) => p.articulos.includes(f.articulo))) : d.filas;
+          det.innerHTML = tablaTalles(filas); det.dataset.ok = '1';
+        }
         catch (er) { det.innerHTML = `<p class="muted chico">${esc(er.message)}</p>`; }
       }
       return;
@@ -407,25 +411,36 @@ function montarNuevos(cont, nuevos, recargar) {
     const d = e.target.closest('[data-descartar]');
     if (a) {
       const n = nuevos[+a.dataset.asignar];
-      // Si el número trae varios artículos, primero se puede repartir en A, B, C…
+      // Varios artículos → ventana para asignar todo junto o dividir en A, B, C… (por cantidad).
       let partes = [{ parte: n.parte, articulos: [], cantidad: n.cantidad }];
-      if (!n.parte) {
-        let filas = [];
-        try { filas = (await tallesNumero(n.numero)).filas; } catch { filas = []; }
-        if (new Set(filas.map((f) => f.articulo)).size > 1) {
-          const p = await dividirEnPartes(n.corte, filas);
-          if (!p) return;
-          if (p.length > 1) partes = p;
+      if (n.faltan && n.faltan.length) {
+        let d = { filas: [], fotos: {} };
+        try { d = await tallesNumero(n.numero); } catch { /* sin fotos */ }
+        const res = await elegirPartes({ corte: n.numero, filas: d.filas, fotos: d.fotos, plan: n.faltan });
+        if (!res) return;
+        partes = res.elegidas;
+      } else if (!n.parte) {
+        let d = { filas: [], fotos: {} };
+        try { d = await tallesNumero(n.numero); } catch { /* sigue sin dividir */ }
+        if (new Set(d.filas.map((f) => f.articulo)).size > 1) {
+          const res = await elegirPartes({ corte: n.numero, filas: d.filas, fotos: d.fotos });
+          if (!res) return;
+          if (res.modo === 'dividir') {
+            try { await api(`/cortes-nuevos/${encodeURIComponent(n.corte)}/plan`, { method: 'PUT', body: { plan: res.plan } }); }
+            catch (er) { return aviso(er.message, 'error'); }
+            partes = res.elegidas;
+          }
         }
       }
-      let hechos = 0;
+      let hechos = 0, taller;
       for (const [k, p] of partes.entries()) {
         const nombre = p.parte ? `${n.numero}-${p.parte}` : n.corte;
-        const arriba = `<div class="aviso-form">Del Excel: <b>${esc(nombre)}</b> · ${numero(p.cantidad)} prendas${partes.length > 1 ? ` · parte ${k + 1} de ${partes.length}` : ''}<br>
+        const arriba = `<div class="aviso-form">Del Excel: <b>${esc(nombre)}</b> · ${numero(p.cantidad)} prendas${partes.length > 1 ? ` · ${k + 1} de ${partes.length}` : ''}<br>
           <span class="chico">${p.articulos.length ? p.articulos.map(esc).join(' · ') : resumen(n)}</span></div>`;
-        const r = await formCorte(null, { numero: n.numero, parte: p.parte, cantidad: p.cantidad, arriba });
-        if (!r) { if (k < partes.length - 1 && hechos) aviso(`Quedaron sin cargar: ${partes.slice(k).map((x) => n.numero + '-' + x.parte).join(', ')}. Cargalos con “Agregar corte” (mismo número y la letra).`, 'error'); break; }
+        const r = await formCorte(null, { numero: n.numero, parte: p.parte, cantidad: p.cantidad, arriba, taller_id: taller });
+        if (!r) break;
         hechos++;
+        if (!r.en_local) taller = r.taller_id;
         if (p.articulos.length) await api(`/cortes/${r.id}/articulos`, { method: 'PUT', body: { articulos: p.articulos } }).catch(() => {});
       }
       if (hechos) recargar();
