@@ -6,6 +6,7 @@ import { abrirModal, aviso } from './ui.js';
 const sal = (v) => (v < 0 ? '− ' : '') + pesos(Math.abs(v));
 const corta = (f) => fechaAR(f).slice(0, 5);
 const diaAntes = (f) => new Date(Date.parse(f + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+const diaTxt = (e) => (e.es_hoy ? 'hoy' : 'el ' + corta(e.hasta));
 const favor = (v) => (v < 0 ? ' · a favor de MIKRA' : '');
 const quedaTxt = (v) => (v > 0 ? 'Queda (te debo)' : v < 0 ? 'A favor de MIKRA' : 'Queda');
 
@@ -32,6 +33,16 @@ export function textoWhatsApp(e) {
   } else L.push('_Sin pagos en este período._');
   L.push('');
   L.push(`*${quedaTxt(e.queda).toUpperCase()}: ${pesos(Math.abs(e.queda))}*`);
+  if (e.pendientes.length) {
+    L.push('');
+    L.push(`*Faltan cortes (${e.pendientes.length}):*`);
+    for (const c of e.pendientes) L.push(`• ${c.corte} ${c.articulo}`);
+  }
+  if (e.llevados_hoy.length) {
+    L.push('');
+    L.push(`*Cortes que te entregué ${diaTxt(e)} (${e.llevados_hoy.length}):*`);
+    for (const c of e.llevados_hoy) L.push(`• ${c.corte} ${c.articulo} — ${numero(c.cantidad)} u`);
+  }
   return L.join('\n');
 }
 
@@ -49,6 +60,10 @@ function vistaHTML(e) {
     ${e.pagos.map((p) => fila(`${esc(p.medio)}<small>${corta(p.fecha)}${p.obs ? ' · ' + esc(p.obs) : ''}</small>`, '− ' + pesos(p.importe), 'ec-pago')).join('') || '<div class="ec-vacio">Sin pagos en este período</div>'}
     ${e.pagos.length > 1 ? fila('Total abonado', '− ' + pesos(e.abonado), 'ec-pago') : ''}
     ${fila(quedaTxt(e.queda), pesos(Math.abs(e.queda)), 'ec-queda ' + (e.queda > 0 ? 'debo' : e.queda < 0 ? 'favor' : ''))}
+    ${e.pendientes.length ? `<div class="ec-tit">Faltan cortes (${e.pendientes.length})</div>
+      <div class="ec-lista">${e.pendientes.map((c) => `<div><b>${esc(c.corte)}</b> ${esc(c.articulo)}</div>`).join('')}</div>` : ''}
+    ${e.llevados_hoy.length ? `<div class="ec-tit">Cortes que te entregué ${diaTxt(e)} (${e.llevados_hoy.length})</div>
+      <div class="ec-lista hoy">${e.llevados_hoy.map((c) => `<div><b>${esc(c.corte)}</b> ${esc(c.articulo)} <small>${numero(c.cantidad)} u</small></div>`).join('')}</div>` : ''}
   </div>`;
 }
 
@@ -68,7 +83,9 @@ export async function imagenPNG(e) {
   else add('vacio', 'Sin pagos en este período');
   if (e.pagos.length > 1) add('pago', 'Total abonado', '− ' + pesos(e.abonado));
   add('queda', quedaTxt(e.queda).toUpperCase(), pesos(Math.abs(e.queda)));
-  const alto = { ant: 96, tit: 64, corte: 92, vacio: 60, total: 104, pago: 84, queda: 140 };
+  if (e.pendientes.length) { add('tit', `FALTAN CORTES (${e.pendientes.length})`); for (const c of e.pendientes) add('item', `${c.corte}  ${c.articulo}`); }
+  if (e.llevados_hoy.length) { add('tit', `CORTES QUE TE ENTREGUÉ ${diaTxt(e).toUpperCase()} (${e.llevados_hoy.length})`); for (const c of e.llevados_hoy) add('itemhoy', `${c.corte}  ${c.articulo}`, `${numero(c.cantidad)} u`); }
+  const alto = { ant: 96, tit: 64, corte: 92, vacio: 60, total: 104, pago: 84, queda: 140, item: 58, itemhoy: 58 };
   const H = 190 + filas.reduce((s, f) => s + alto[f.tipo] + 10, 0) + 70;
   const cv = document.createElement('canvas');
   cv.width = W * esc2; cv.height = H * esc2;
@@ -92,6 +109,7 @@ export async function imagenPNG(e) {
     const h = alto[f.tipo];
     const x = P / 2, w = W - P;
     const colores = {
+      item: ['#fffbeb', '#fde68a', '#78350f'], itemhoy: ['#eff6ff', '#bfdbfe', '#1e3a8a'],
       ant: ['#ffffff', '#cbd5e1', '#0f172a'], corte: ['#ffffff', '#dbe3ec', '#0f172a'], total: ['#1d4ed8', null, '#ffffff'],
       pago: ['#ecfdf3', '#a7f3d0', '#065f46'], queda: [e.queda > 0 ? '#dc2626' : e.queda < 0 ? '#16a34a' : '#475569', null, '#ffffff'],
     }[f.tipo];
@@ -101,6 +119,12 @@ export async function imagenPNG(e) {
       g.font = F(500, 26); g.fillStyle = '#94a3b8'; g.fillText(f.izq, x + 24, y + 38);
     } else {
       rect(x, y, w, h, 18, colores[0], colores[1]);
+      if (f.tipo === 'item' || f.tipo === 'itemhoy') {
+        g.fillStyle = colores[2]; g.font = F(650, 28);
+        g.textAlign = 'right'; g.font = F(700, 26); const dW = f.der ? g.measureText(f.der).width : 0; if (f.der) g.fillText(f.der, x + w - 26, y + h / 2 + 10);
+        g.textAlign = 'left'; g.font = F(650, 28); g.fillText(recortar(f.izq, w - dW - 80), x + 26, y + h / 2 + 10);
+        y += h + 10; continue;
+      }
       const grande = f.tipo === 'total' || f.tipo === 'queda';
       g.fillStyle = colores[2];
       g.font = F(800, f.tipo === 'queda' ? 52 : grande ? 42 : 34); g.textAlign = 'right';
