@@ -36,8 +36,6 @@ export async function vPanel() {
     const k = d.kpi;
     V().querySelector('[data-k=cortes]').innerHTML = `${punto('pendiente')} ${numero(k.cortes_pendientes)} en talleres${k.cortes_local ? ` &nbsp;${punto('local')} ${numero(k.cortes_local)} en el local` : ''}`;
     V().querySelector('[data-k=talleres]').textContent = `Les debés ${pesos(k.saldo_total)}`;
-    const nuevos = await api('/cortes-nuevos').catch(() => []);
-    if (nuevos.length && vigente(nav)) V().querySelector('.boton-grande.cortes').insertAdjacentHTML('afterend', `<a class="boton-asignar" href="#/cortes?asignar=1"><span>🆕</span><b>Cortes a asignar</b><span class="nb-n">${nuevos.length}</span><span class="bg-flecha">›</span></a>`);
   } catch { /* los botones igual funcionan */ }
 }
 
