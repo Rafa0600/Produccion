@@ -4,6 +4,7 @@ import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, et
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
 import { montarCortesColor, punto, tablaTalles } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
+import { dividirEnPartes } from './partes.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
 const V = () => document.getElementById('vista');
@@ -406,8 +407,28 @@ function montarNuevos(cont, nuevos, recargar) {
     const d = e.target.closest('[data-descartar]');
     if (a) {
       const n = nuevos[+a.dataset.asignar];
-      const arriba = `<div class="aviso-form">Del Excel: <b>${esc(n.corte)}</b> · ${numero(n.cantidad)} prendas<br><span class="chico">${resumen(n)}</span></div>`;
-      if (await formCorte(null, { numero: n.numero, parte: n.parte, cantidad: n.cantidad, arriba })) recargar();
+      // Si el número trae varios artículos, primero se puede repartir en A, B, C…
+      let partes = [{ parte: n.parte, articulos: [], cantidad: n.cantidad }];
+      if (!n.parte) {
+        let filas = [];
+        try { filas = (await tallesNumero(n.numero)).filas; } catch { filas = []; }
+        if (new Set(filas.map((f) => f.articulo)).size > 1) {
+          const p = await dividirEnPartes(n.corte, filas);
+          if (!p) return;
+          if (p.length > 1) partes = p;
+        }
+      }
+      let hechos = 0;
+      for (const [k, p] of partes.entries()) {
+        const nombre = p.parte ? `${n.numero}-${p.parte}` : n.corte;
+        const arriba = `<div class="aviso-form">Del Excel: <b>${esc(nombre)}</b> · ${numero(p.cantidad)} prendas${partes.length > 1 ? ` · parte ${k + 1} de ${partes.length}` : ''}<br>
+          <span class="chico">${p.articulos.length ? p.articulos.map(esc).join(' · ') : resumen(n)}</span></div>`;
+        const r = await formCorte(null, { numero: n.numero, parte: p.parte, cantidad: p.cantidad, arriba });
+        if (!r) { if (k < partes.length - 1 && hechos) aviso(`Quedaron sin cargar: ${partes.slice(k).map((x) => n.numero + '-' + x.parte).join(', ')}. Cargalos con “Agregar corte” (mismo número y la letra).`, 'error'); break; }
+        hechos++;
+        if (p.articulos.length) await api(`/cortes/${r.id}/articulos`, { method: 'PUT', body: { articulos: p.articulos } }).catch(() => {});
+      }
+      if (hechos) recargar();
     }
     if (d) {
       const n = nuevos[+d.dataset.descartar];

@@ -5,6 +5,7 @@ import { api, esc, pesos, numero, fechaAR, nCorte } from './util.js';
 import { aviso, icono } from './ui.js';
 import { puede } from './nucleo.js';
 import { formCorte, formRecepcion } from './formularios.js';
+import { elegirArticulos } from './partes.js';
 
 export const COLOR = { local: 'rojo', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
 export const TEXTO_ESTADO = { local: 'En el local', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
@@ -54,7 +55,20 @@ async function cargarTalles(c, box) {
   try {
     if (!cacheTalles.has(c.id)) cacheTalles.set(c.id, api(`/cortes/${c.id}/talles`));
     const d = await cacheTalles.get(c.id);
-    box.innerHTML = `<div class="tt-tit">Colores y talles <span class="muted chico">· corte ${d.numero} completo, del Excel</span></div>${tablaTalles(d.filas)}`;
+    const corte = nCorte(c.numero, c.parte);
+    const varios = d.todos && d.todos.length > 1;
+    let aviso = '';
+    if (c.parte && !d.filtro && varios) aviso = `<div class="tt-aviso">El Excel tiene el ${d.numero} entero (${d.todos.length} artículos). <button type="button" class="btn-link" data-elegir>Elegí cuáles son del ${esc(corte)}</button> y se va a ver solo esa parte.</div>`;
+    const sub = d.filtro ? `solo el ${esc(corte)}` : `corte ${d.numero} completo`;
+    box.innerHTML = `<div class="tt-tit">Colores y talles <span class="muted chico">· ${sub}, del Excel${d.filtro === 'elegidos' && puede('operador') ? ' · <button type="button" class="btn-link" data-elegir>cambiar artículos</button>' : ''}</span></div>${aviso}${tablaTalles(d.filas)}`;
+    box.querySelectorAll('[data-elegir]').forEach((b) => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const todas = await api(`/talles/${d.numero}`);
+      const sel = await elegirArticulos(`¿Qué artículos son del ${corte}?`, todas.filas, d.elegidos || []);
+      if (!sel) return;
+      try { await api(`/cortes/${c.id}/articulos`, { method: 'PUT', body: { articulos: sel } }); cacheTalles.delete(c.id); cargarTalles(c, box); }
+      catch (er) { aviso(er.message, 'error'); }
+    }));
   } catch (e) { cacheTalles.delete(c.id); box.innerHTML = `<p class="muted chico">No se pudo cargar colores y talles (${esc(e.message)}).</p>`; }
 }
 
