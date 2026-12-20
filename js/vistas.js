@@ -329,7 +329,9 @@ export async function vCortes(params) {
   const nav = nuevaNavegacion();
   titulo('Cortes', 'Cada renglón es un corte. <b>Tocalo</b> para ver los detalles y tocalo otra vez para cerrarlo. <b>Mantenelo apretado</b> para abrir su PDF.');
   const agregar = async () => { if (await formCorte(null, { taller_id: fCortes.taller_id })) cargar(); };
-  acciones([{ texto: 'Agregar corte', icono: 'mas', clase: 'btn-primario', rol: 'operador', accion: agregar }], icono);
+  acciones([{ texto: 'Agregar corte', icono: 'mas', clase: 'btn-primario', rol: 'operador', accion: agregar },
+    { texto: '📐 Tizadas', clase: 'btn-tiz', accion: () => verTizadas(() => { cargar(); contarTizadas(); }) }], icono);
+  contarTizadas();
   asignarAbierto = !!params.get('asignar');
   if (params.get('estado') !== null) fCortes.estado = params.get('estado') === 'todos' ? '' : params.get('estado');
   fCortes.taller_id = params.get('taller') || '';
@@ -386,6 +388,14 @@ const articulosDe = (n) => {
   return com.length >= 2 ? com.join(' ') : ns.slice(0, 3).join(' · ') + (ns.length > 3 ? '…' : '');
 };
 let verOcultosAsig = false;
+// 📐 Cantidad de tizadas sin ingresar en el botón de arriba de Cortes (número rojo, ✓ si no falta ninguna).
+function contarTizadas() {
+  api('/tizadas/faltantes').then((d) => {
+    const n = d.faltantes.filter((t) => !t.oculto && esReciente(t)).length;
+    document.querySelectorAll('.btn-tiz .txt').forEach((s) => { s.innerHTML = `📐 Tizadas ${n ? `<b class="tiz-n">${n}</b>` : '✓'}`; });
+  }).catch(() => {});
+}
+
 function montarNuevos(cont, todosNuevos, recargar) {
   const nOcultos = todosNuevos.filter((n) => n.oculto).length;
   const nuevos = todosNuevos.filter((n) => verOcultosAsig ? n.oculto : !n.oculto);
@@ -397,7 +407,6 @@ function montarNuevos(cont, todosNuevos, recargar) {
       <span class="nb-n">${todosNuevos.length - nOcultos}</span><span class="nb-flecha">›</span></button>
     <div class="nuevos-lista" ${asignarAbierto ? '' : 'hidden'}>
     <div class="nuevos-top"><p class="nuevos-ayuda">${verOcultosAsig ? '🙈 <b>Ocultos</b>: los que no vas a mandar a coser por ahora.' : 'Tocá <b>Asignar</b> y elegí a qué taller va. Los que no vas a mandar todavía, <b>ocultalos</b>.'}</p>
-      <button type="button" class="btn btn-chico btn-tiz" data-tizadas>📐 Tizadas sin ingresar <span data-ntiz></span></button>
       ${nOcultos || verOcultosAsig ? `<button type="button" class="btn-link" data-ver-ocultos>${verOcultosAsig ? '‹ Volver a la lista' : `🙈 Ver ocultos (${nOcultos})`}</button>` : ''}</div>
     ${!nuevos.length ? `<div class="vacio">${verOcultosAsig ? 'No hay cortes ocultos.' : 'No queda ninguno para asignar.'}</div>` : ''}
     ${nuevos.map((n, i) => `<div class="nuevo-item">
@@ -412,12 +421,6 @@ function montarNuevos(cont, todosNuevos, recargar) {
         <button type="button" class="btn btn-secundario btn-chico" data-ocultar="${i}">${n.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
         <button type="button" class="btn btn-chico btn-borrar" data-descartar="${i}">🗑 Eliminar</button></div>` : ''}
     </div>`).join('')}</div></div>`;
-  // 📐 Tizadas sin ingresar: número de la carpeta de tizadas que no está ni en la app ni en el Excel.
-  const btnTiz = cont.querySelector('[data-tizadas]');
-  if (btnTiz) {
-    api('/tizadas/faltantes').then((d) => { const n = d.faltantes.filter((t) => !t.oculto && esReciente(t)).length; cont.querySelector('[data-ntiz]').innerHTML = n ? `<b class="tiz-n">${n}</b>` : '✓'; }).catch(() => {});
-    btnTiz.addEventListener('click', () => verTizadas(() => recargar()));
-  }
   // Nombres de los artículos (del catálogo, vía la tabla de talles); hasta que llegan, los del Excel.
   if (asignarAbierto) nuevos.forEach((n, i) => n.tipo !== 'app' && tallesNumero(n.numero).then((d) => {
     const arts = n.faltan ? n.faltan.flatMap((p) => p.articulos) : [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
