@@ -508,7 +508,7 @@ export async function vCorte(id) {
   if (c.estado === 'pendiente') acc.push({ texto: 'Registrar recepción', icono: 'recepcion', clase: 'btn-ok', rol: 'operador', accion: async () => { if (await formRecepcion(c)) recargar(); } });
   else if (c.estado === 'finalizado' && !c.cerrado && puede('admin')) acc.push({ texto: 'Recibir excedente', icono: 'recepcion', rol: 'admin', accion: async () => { if (await formRecepcion(c)) recargar(); } });
   if (c.estado !== 'anulado') acc.push({ texto: 'Editar', icono: 'editar', rol: 'operador', accion: async () => { if (await formCorte(c)) recargar(); } });
-  if (c.estado !== 'anulado') acc.push({ texto: '✂️ Dividir', rol: 'operador', accion: async () => { if (await accionDividir(c)) recargar(); } });
+  if (c.estado !== 'anulado') acc.push({ texto: c.recibido >= c.cantidad ? '➕ Agregar parte (otra letra)' : '✂️ Dividir', rol: 'operador', accion: async () => { if (await accionDividir(c)) recargar(); } });
   acc.push({ texto: c.observaciones ? '📝 Cambiar nota' : '📝 Nota', rol: 'operador', accion: async () => { if (await editarNota(c)) recargar(); } });
   acc.push({ texto: '🕘 Historial de cambios', accion: () => verHistorial(c) });
   acc.push({ texto: 'Imprimir', icono: 'imprimir', accion: () => window.print() });

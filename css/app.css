@@ -710,3 +710,4 @@ button.nuevo-cab { width: 100%; background: none; border: 0; padding: 0; font: i
 .hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .hist li { padding: 9px 12px; border: 1px solid var(--borde); border-radius: 12px; background: #fff; line-height: 1.35; }
 .hist-cuando { display: block; font-size: 12.5px; color: var(--texto-2); margin-bottom: 2px; }
+.dv-aviso { margin: 0 0 10px; padding: 10px 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; color: #065f46; }

@@ -142,7 +142,7 @@ function detalle(c) {
       ${puede('operador') && c.estado === 'local' ? `<button class="btn btn-primario" data-b="editar">🚚 Llevar a un taller</button>` : ''}
       <a class="btn" href="${esc(urlPdf(c))}" target="_blank" rel="noopener noreferrer">📄 ${tienePdf(c) ? 'Ver PDF' : 'Buscar PDF en Drive'}</a>
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="editar">${icono('editar')} Editar</button>` : ''}
-      ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="dividir">✂️ Dividir</button>` : ''}
+      ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="dividir">${c.recibido >= c.cantidad ? '➕ Agregar parte' : '✂️ Dividir'}</button>` : ''}
       ${puede('operador') ? `<button class="btn" data-b="nota">📝 ${c.observaciones ? 'Cambiar nota' : 'Nota'}</button>` : ''}
       <button class="btn" data-b="historial">🕘 Historial de cambios</button>
       <a class="btn" href="#/cortes/${c.id}">Ver todo</a>

@@ -140,7 +140,11 @@ export function dividirCorte(c, filas, usadas = []) {
     return ps;
   };
   const porArticulo = () => porGrupo('art');
+  // Corte ya entregado: se le SUMA una parte nueva (la original queda como está).
+  const entregado = c.recibido >= c.cantidad;
   const porCantidad = () => {
+    if (entregado) return [{ parte: letra(0), articulo: c.articulo_nombre, cantidad: c.cantidad, articulos_excel: [] },
+      { parte: letra(1), articulo: c.articulo_nombre, cantidad: 0, articulos_excel: [] }];
     const ya = c.recibido > 0 && c.recibido < c.cantidad ? c.recibido : Math.ceil(c.cantidad / 2);
     return [{ parte: letra(0), articulo: c.articulo_nombre, cantidad: ya, articulos_excel: [] },
       { parte: letra(1), articulo: c.articulo_nombre, cantidad: c.cantidad - ya, articulos_excel: [] }];
@@ -148,7 +152,7 @@ export function dividirCorte(c, filas, usadas = []) {
   // Si el Excel no tiene datos para ese modo, igual se puede: arranca con dos partes a mano.
   const puede = (m) => m === 'cant' || GR[m].g.length > 1;
   const info = (m, que) => (puede(m) ? `${GR[m].g.length} ${que}` : 'a mano');
-  let modo = puede('art') ? 'art' : 'cant';
+  let modo = puede('art') && !entregado ? 'art' : 'cant';
   const armar = () => (modo === 'cant' || !puede(modo) ? porCantidad() : porGrupo(modo));
   const precioIni = c.precio_unitario ? centavosATexto(c.precio_unitario) : '';
   const armar0 = armar;
@@ -156,10 +160,11 @@ export function dividirCorte(c, filas, usadas = []) {
   let partes = armarP();
   return new Promise((resolver) => {
     abrirModal({
-      titulo: `✂️ Dividir corte ${nCorte(c.numero, c.parte)}`,
+      titulo: `${entregado ? '➕ Agregar parte al' : '✂️ Dividir'} corte ${nCorte(c.numero, c.parte)}`,
       ancho: true,
-      textoOk: 'Dividir',
+      textoOk: entregado ? 'Agregar' : 'Dividir',
       cuerpo: `<div class="dv">
+        ${entregado ? `<p class="dv-aviso">Este corte ya está entregado: queda igual y se agrega <b>${c.numero}-${letra(1)}</b> en el mismo taller. Escribí cuántas prendas lleva la parte nueva.</p>` : ''}
         <p class="muted" style="margin-top:0">Tiene <b>${numero(c.cantidad)} u</b>${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller y con la misma fecha. Podés cambiar artículo, cantidad y precio de cada parte (después también con ✏️ Editar).</p>
         <div class="ap-modo dv-modos">
           <button type="button" data-dv="art"><span>👕</span><b>Por artículo</b><small>${info('art', 'artículos')}</small></button>
@@ -186,9 +191,9 @@ export function dividirCorte(c, filas, usadas = []) {
         };
         const sumar = () => {
           const s = partes.reduce((t, p) => t + (p.cantidad || 0), 0);
-          const ok = s === c.cantidad;
+          const ok = s === c.cantidad || (entregado && s > c.cantidad);
           el.querySelector('[data-suma]').innerHTML = `${partes.map((p) => `<b>${c.numero}-${p.parte}</b> ${numero(p.cantidad || 0)} u`).join(' · ')}<br>
-            <span class="${ok ? 'dv-ok' : 'dv-mal'}">Suman ${numero(s)} de ${numero(c.cantidad)}${ok ? ' ✓' : ` — el corte queda con ${numero(s)} (${s < c.cantidad ? 'menos' : 'más'} ${numero(Math.abs(c.cantidad - s))})`}</span>`;
+            <span class="${ok ? 'dv-ok' : 'dv-mal'}">${entregado && s > c.cantidad ? `Se agregan ${numero(s - c.cantidad)} u ✓` : `Suman ${numero(s)} de ${numero(c.cantidad)}`}${ok ? (entregado && s > c.cantidad ? '' : ' ✓') : ` — el corte queda con ${numero(s)} (${s < c.cantidad ? 'menos' : 'más'} ${numero(Math.abs(c.cantidad - s))})`}</span>`;
         };
         el.addEventListener('click', (e) => {
           const m = e.target.closest('[data-dv]');
@@ -204,7 +209,7 @@ export function dividirCorte(c, filas, usadas = []) {
           if (k !== undefined) {
             partes[+k].cantidad = parseInt(e.target.value.replace(/\D/g, ''), 10) || 0;
             // Con dos partes, la otra se ajusta sola para que sume el total.
-            if (partes.length === 2) { const o = +k === 0 ? 1 : 0; partes[o].cantidad = Math.max(0, c.cantidad - partes[+k].cantidad); el.querySelector(`[data-cant="${o}"]`).value = numero(partes[o].cantidad); }
+            if (partes.length === 2 && !entregado) { const o = +k === 0 ? 1 : 0; partes[o].cantidad = Math.max(0, c.cantidad - partes[+k].cantidad); el.querySelector(`[data-cant="${o}"]`).value = numero(partes[o].cantidad); }
             sumar();
           }
         });
