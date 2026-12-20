@@ -96,3 +96,42 @@ export function abrirRecibidos() {
     },
   });
 }
+
+// Recientes = tizada de los últimos 3 meses (las más viejas van aparte, plegadas).
+export const esReciente = (t) => !t.fecha || Date.parse(hoyISO()) - Date.parse(t.fecha) <= 92 * 864e5;
+
+// 📐 Tizadas sin ingresar: números que tienen tizada en Z:\Moldes Audaces\Tizadas pero no están en la app ni en el Excel.
+export async function verTizadas(alCambiar) {
+  let verOc = false, d;
+  const dias = (iso) => { if (!iso) return ''; const n = Math.round((Date.parse(hoyISO()) - Date.parse(iso)) / 864e5); return n <= 0 ? 'hoy' : n === 1 ? 'hace 1 día' : `hace ${n} días`; };
+  abrirModal({
+    titulo: '📐 Tizadas sin ingresar', ancho: true, sinOk: true, textoCancelar: 'Cerrar',
+    cuerpo: '<div data-tz><p class="muted">Cargando…</p></div>',
+    alAbrir: (el) => {
+      const box = el.querySelector('[data-tz]');
+      const pintar = () => {
+        const oc = d.faltantes.filter((t) => t.oculto).length;
+        const todos = d.faltantes.filter((t) => (verOc ? t.oculto : !t.oculto));
+        const l = todos.filter((t) => verOc || esReciente(t));
+        const viejas = verOc ? [] : todos.filter((t) => !esReciente(t));
+        box.innerHTML = `<p class="muted chico" style="margin-top:0">Números que tienen tizada en la carpeta <b>Moldes Audaces\\Tizadas</b> pero todavía no están ni en la app ni en el Excel. Se actualiza solo a las 10, 13 y 19 h.</p>
+          ${oc || verOc ? `<button type="button" class="btn-link" data-voc>${verOc ? '‹ Volver' : `🙈 Ver ocultos (${oc})`}</button>` : ''}
+          ${!l.length ? `<div class="vacio">${verOc ? 'No hay ocultos.' : '✓ No falta ingresar ninguno.'}</div>` : `<div class="tz-lista">${l.map((t) => `<div class="tz-fila">
+            <span class="cc-num">${t.numero}</span>
+            <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)} · ${dias(t.fecha)}` : ''}</small></span>
+            <button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">${t.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button></div>`).join('')}</div>`}
+          ${viejas.length ? `<details class="tz-viejas"><summary>Tizadas viejas, de hace más de 3 meses (${viejas.length})</summary><div class="tz-lista">${viejas.map((t) => `<div class="tz-fila">
+            <span class="cc-num">${t.numero}</span>
+            <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)}` : ''}</small></span>
+            <button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">🙈 Ocultar</button></div>`).join('')}</div></details>` : ''}`;
+      };
+      box.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-voc]')) { verOc = !verOc; pintar(); return; }
+        const b = e.target.closest('[data-oc]'); if (!b) return;
+        const t = d.faltantes.find((x) => x.numero === +b.dataset.oc);
+        try { await api('/asignar/ocultar', { method: 'POST', body: { clave: 't:' + t.numero, oculto: !t.oculto } }); t.oculto = !t.oculto; pintar(); alCambiar?.(); } catch (er) { aviso(er.message, 'error'); }
+      });
+      api('/tizadas/faltantes').then((r) => { d = r; pintar(); }).catch((er) => { box.innerHTML = `<p class="error-form">${esc(er.message)}</p>`; });
+    },
+  });
+}

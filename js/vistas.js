@@ -4,7 +4,7 @@ import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, et
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
 import { montarCortesColor, punto, tablaTalles, accionDividir, editarNota, verHistorial } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
-import { abrirRecibidos } from './recibidos.js';
+import { abrirRecibidos, verTizadas, esReciente } from './recibidos.js';
 import { elegirPartes } from './partes.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
@@ -397,6 +397,7 @@ function montarNuevos(cont, todosNuevos, recargar) {
       <span class="nb-n">${todosNuevos.length - nOcultos}</span><span class="nb-flecha">›</span></button>
     <div class="nuevos-lista" ${asignarAbierto ? '' : 'hidden'}>
     <div class="nuevos-top"><p class="nuevos-ayuda">${verOcultosAsig ? '🙈 <b>Ocultos</b>: los que no vas a mandar a coser por ahora.' : 'Tocá <b>Asignar</b> y elegí a qué taller va. Los que no vas a mandar todavía, <b>ocultalos</b>.'}</p>
+      <button type="button" class="btn btn-chico btn-tiz" data-tizadas>📐 Tizadas sin ingresar <span data-ntiz></span></button>
       ${nOcultos || verOcultosAsig ? `<button type="button" class="btn-link" data-ver-ocultos>${verOcultosAsig ? '‹ Volver a la lista' : `🙈 Ver ocultos (${nOcultos})`}</button>` : ''}</div>
     ${!nuevos.length ? `<div class="vacio">${verOcultosAsig ? 'No hay cortes ocultos.' : 'No queda ninguno para asignar.'}</div>` : ''}
     ${nuevos.map((n, i) => `<div class="nuevo-item">
@@ -411,6 +412,12 @@ function montarNuevos(cont, todosNuevos, recargar) {
         <button type="button" class="btn btn-secundario btn-chico" data-ocultar="${i}">${n.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
         ${n.tipo === 'excel' ? `<button type="button" class="btn-link" data-descartar="${i}">No es un corte</button>` : ''}</div>` : ''}
     </div>`).join('')}</div></div>`;
+  // 📐 Tizadas sin ingresar: número de la carpeta de tizadas que no está ni en la app ni en el Excel.
+  const btnTiz = cont.querySelector('[data-tizadas]');
+  if (btnTiz) {
+    api('/tizadas/faltantes').then((d) => { const n = d.faltantes.filter((t) => !t.oculto && esReciente(t)).length; cont.querySelector('[data-ntiz]').innerHTML = n ? `<b class="tiz-n">${n}</b>` : '✓'; }).catch(() => {});
+    btnTiz.addEventListener('click', () => verTizadas(() => recargar()));
+  }
   // Nombres de los artículos (del catálogo, vía la tabla de talles); hasta que llegan, los del Excel.
   if (asignarAbierto) nuevos.forEach((n, i) => n.tipo !== 'app' && tallesNumero(n.numero).then((d) => {
     const arts = n.faltan ? n.faltan.flatMap((p) => p.articulos) : [...new Map(d.filas.map((f) => [f.articulo, 0])).keys()];
