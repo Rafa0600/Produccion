@@ -1,0 +1,98 @@
+// 📥 Cortes recibidos: todo lo que trajeron los talleres entre dos fechas, con el detalle para mandar por WhatsApp.
+import { api, esc, pesos, numero, fechaAR, hoyISO, nCorte } from './util.js';
+import { abrirModal, aviso } from './ui.js';
+
+const diaMenos = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+const lunes = (iso) => { const d = new Date(iso + 'T12:00:00Z'); return diaMenos(iso, (d.getUTCDay() + 6) % 7); };
+const RAPIDOS = [
+  ['hoy', 'Hoy', () => [hoyISO(), hoyISO()]],
+  ['ayer', 'Ayer', () => [diaMenos(hoyISO(), 1), diaMenos(hoyISO(), 1)]],
+  ['semana', 'Esta semana', () => [lunes(hoyISO()), hoyISO()]],
+  ['7', 'Últimos 7 días', () => [diaMenos(hoyISO(), 6), hoyISO()]],
+  ['mes', 'Este mes', () => [hoyISO().slice(0, 8) + '01', hoyISO()]],
+];
+const dm = (iso) => fechaAR(iso).slice(0, 5);
+
+// Agrupa por taller (el que más trajo primero); adentro por fecha y corte.
+function agrupar(recs) {
+  const m = new Map();
+  for (const r of recs) {
+    if (!m.has(r.taller_nombre)) m.set(r.taller_nombre, { taller: r.taller_nombre, u: 0, $: 0, filas: [] });
+    const g = m.get(r.taller_nombre); g.u += r.cantidad; g.$ += r.importe; g.filas.push(r);
+  }
+  const gs = [...m.values()].sort((a, b) => b.u - a.u);
+  for (const g of gs) g.filas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.corte_numero - b.corte_numero || String(a.corte_parte).localeCompare(String(b.corte_parte)));
+  return gs;
+}
+
+function textoWA(desde, hasta, gs, conPlata) {
+  const tot = gs.reduce((t, g) => ({ u: t.u + g.u, $: t.$ + g.$ }), { u: 0, $: 0 });
+  const per = desde === hasta ? `del ${fechaAR(desde)}` : `del ${fechaAR(desde)} al ${fechaAR(hasta)}`;
+  const l = [`📦 *Cortes recibidos* ${per}`, ''];
+  if (!gs.length) l.push('No llegó nada en esas fechas.');
+  for (const g of gs) {
+    l.push(`🏭 *${g.taller}* — ${numero(g.u)} u${conPlata ? ` · ${pesos(g.$)}` : ''}`);
+    for (const r of g.filas) l.push(`• ${desde === hasta ? '' : dm(r.fecha) + ' · '}${nCorte(r.corte_numero, r.corte_parte)} ${r.articulo_nombre} · ${numero(r.cantidad)} u${conPlata ? ` · ${pesos(r.importe)}` : ''}`);
+    l.push('');
+  }
+  if (gs.length) l.push(`*Total: ${numero(tot.u)} prendas${conPlata ? ` · ${pesos(tot.$)}` : ''}* (${gs.length} ${gs.length === 1 ? 'taller' : 'talleres'})`);
+  return l.join('\n').trim();
+}
+
+export function abrirRecibidos() {
+  let [desde, hasta] = RAPIDOS[0][2]();
+  let rapido = 'hoy';
+  let gs = [];
+  abrirModal({
+    titulo: '📥 Cortes recibidos', ancho: true, sinOk: true, textoCancelar: 'Cerrar',
+    cuerpo: `<div class="rcb">
+      <div class="chips" data-rap>${RAPIDOS.map(([k, t]) => `<button type="button" class="chip" data-r="${k}">${t}</button>`).join('')}</div>
+      <div class="fila-campos">
+        <div class="campo"><label>Desde</label><input type="date" name="desde" max="${hoyISO()}"></div>
+        <div class="campo"><label>Hasta</label><input type="date" name="hasta" max="${hoyISO()}"></div>
+      </div>
+      <label class="rcb-plata"><input type="checkbox" name="plata"> Incluir la plata ($)</label>
+      <div class="rcb-acc"><button type="button" class="btn btn-wa" data-wa>📲 Mandar por WhatsApp</button><button type="button" class="btn" data-copiar>📋 Copiar</button></div>
+      <div data-res><p class="muted">Cargando…</p></div></div>`,
+    alAbrir: (el) => {
+      const f = el.querySelector('form');
+      const res = el.querySelector('[data-res]');
+      const pintarChips = () => el.querySelectorAll('[data-r]').forEach((b) => b.classList.toggle('activo', b.dataset.r === rapido));
+      const cargar = async () => {
+        f.desde.value = desde; f.hasta.value = hasta; pintarChips();
+        res.innerHTML = '<p class="muted">Cargando…</p>';
+        try {
+          const r = await api('/recepciones', { query: { desde, hasta } });
+          gs = agrupar(r.recepciones);
+          const tot = r.totales;
+          res.innerHTML = !gs.length ? '<div class="vacio">No llegó nada en esas fechas.</div>' : `
+            <div class="rcb-tot"><b>${numero(tot.prendas)}</b> prendas · <b>${pesos(tot.importe)}</b> · ${gs.length} ${gs.length === 1 ? 'taller' : 'talleres'}</div>
+            ${gs.map((g) => `<div class="rcb-taller"><div class="rcb-tcab"><b>🏭 ${esc(g.taller)}</b><span>${numero(g.u)} u · ${pesos(g.$)}</span></div>
+              ${g.filas.map((x) => `<div class="rcb-fila"><span class="rcb-f">${dm(x.fecha)}</span><span class="rcb-n">${esc(nCorte(x.corte_numero, x.corte_parte))}</span><span class="rcb-a">${esc(x.articulo_nombre)}</span><b>${numero(x.cantidad)} u</b></div>`).join('')}</div>`).join('')}`;
+        } catch (e) { res.innerHTML = `<p class="error-form">${esc(e.message)}</p>`; }
+      };
+      el.querySelector('[data-rap]').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-r]'); if (!b) return;
+        rapido = b.dataset.r; [desde, hasta] = RAPIDOS.find((x) => x[0] === rapido)[2](); cargar();
+      });
+      const cambioFecha = () => {
+        if (!f.desde.value || !f.hasta.value) return;
+        desde = f.desde.value; hasta = f.hasta.value;
+        if (desde > hasta) [desde, hasta] = [hasta, desde];
+        rapido = ''; cargar();
+      };
+      f.desde.addEventListener('change', cambioFecha);
+      f.hasta.addEventListener('change', cambioFecha);
+      const txt = () => textoWA(desde, hasta, gs, f.plata.checked);
+      el.querySelector('[data-wa]').addEventListener('click', async () => {
+        const t = txt();
+        if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ text: t }); return; } catch (er) { if (er.name === 'AbortError') return; } }
+        window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
+      });
+      el.querySelector('[data-copiar]').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(txt()); aviso('Copiado: pegalo en WhatsApp.', 'ok'); } catch { aviso('No se pudo copiar.', 'error'); }
+      });
+      cargar();
+    },
+  });
+}

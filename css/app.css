@@ -723,3 +723,17 @@ button.nuevo-cab { width: 100%; background: none; border: 0; padding: 0; font: i
 .vt-op small { display: block; color: var(--texto-2); font-weight: 400; }
 .vt-recs { display: grid; gap: 6px; padding-left: 28px; }
 .vt-rec { display: flex; gap: 8px; align-items: center; }
+
+/* 📥 Cortes recibidos */
+button.boton-grande { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.recibidos .bg-ico { background: #f3e8ff; }
+.rcb .chips { margin-bottom: 10px; flex-wrap: wrap; }
+.rcb-plata { display: flex; gap: 8px; align-items: center; margin: 2px 0 10px; color: var(--texto-2); }
+.rcb-acc { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-bottom: 12px; }
+.rcb-tot { padding: 10px 12px; background: #f3e8ff; border-radius: 12px; margin-bottom: 10px; }
+.rcb-taller { border: 1px solid var(--borde); border-radius: 14px; margin-bottom: 10px; overflow: hidden; background: #fff; }
+.rcb-tcab { display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; background: #f8fafc; border-bottom: 1px solid var(--borde); }
+.rcb-tcab span { color: var(--texto-2); font-weight: 600; white-space: nowrap; }
+.rcb-fila { display: grid; grid-template-columns: 44px auto 1fr auto; gap: 8px; padding: 8px 12px; border-top: 1px solid #f1f5f9; align-items: baseline; }
+.rcb-fila:first-of-type { border-top: 0; }
+.rcb-f { color: var(--texto-2); font-size: 13px; } .rcb-n { font-weight: 800; } .rcb-a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
