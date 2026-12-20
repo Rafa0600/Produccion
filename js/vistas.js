@@ -155,7 +155,16 @@ export async function vTalleres() {
   dibujar();
 }
 
-const fTaller = { estado: '', articulo_id: '' };
+const fTaller = { estado: '', articulo_id: '', q: '' };
+// Buscador de cortes: número (441, 441-b, 441b), modelo, código, taller, nota, artículos del Excel o cantidad.
+function coincideCorte(c, texto) {
+  const nrm = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const palabras = nrm(texto).trim().split(/\s+/).filter(Boolean);
+  if (!palabras.length) return true;
+  const num = nrm(nCorte(c.numero, c.parte));
+  const todo = nrm([num, num.replace('-', ''), c.articulo_nombre, c.articulo_codigo, c.taller_nombre, c.observaciones, c.articulos_excel, c.cantidad].join(' '));
+  return palabras.every((p) => (/^\d+(-?[a-z]{1,2})?$/.test(p) ? num.startsWith(p.replace(/^(\d+)([a-z])/, '$1-$2')) || num.replace('-', '').startsWith(p) || todo.includes(' ' + p) : todo.includes(p)));
+}
 let tallerFiltrado = null;
 
 export async function vTaller(id, pestana = 'cortes') {
@@ -192,12 +201,13 @@ export async function vTaller(id, pestana = 'cortes') {
   const arts = [...new Map(cortes.map((c) => [c.articulo_id, { id: c.articulo_id, nombre: c.articulo_nombre }])).values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
   cont.innerHTML = `<div class="tarjeta">
     <div class="cc-filtros">
+      <input data-qt type="search" placeholder="🔍 Buscar N.º, modelo, nota…" value="${esc(fTaller.q)}" autocomplete="off">
       <select data-art>${opciones(arts, fTaller.articulo_id, { vacio: `Todos los modelos (${arts.length})` })}</select>
       <div class="chips" data-chips></div>
     </div>
     <div data-lista></div></div>`;
   const dibujar = () => {
-    const base = cortes.filter((c) => !fTaller.articulo_id || c.articulo_id === Number(fTaller.articulo_id));
+    const base = cortes.filter((c) => (!fTaller.articulo_id || c.articulo_id === Number(fTaller.articulo_id)) && coincideCorte(c, fTaller.q));
     const n = (e) => base.filter((c) => !e || c.estado === e).length;
     cont.querySelector('[data-chips]').innerHTML = [['', 'Todos'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']].map(([e, x]) =>
       `<button type="button" class="chip ${fTaller.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${x} <span>${n(e)}</span></button>`).join('');
@@ -205,8 +215,9 @@ export async function vTaller(id, pestana = 'cortes') {
     const ORD = { pendiente: 0, local: 1, finalizado: 2, anulado: 3 };
     const l = base.filter((c) => !fTaller.estado || c.estado === fTaller.estado)
       .sort((a, b) => (ORD[a.estado] ?? 9) - (ORD[b.estado] ?? 9) || b.numero - a.numero || String(a.parte).localeCompare(String(b.parte)));
-    montarCortesColor(cont.querySelector('[data-lista]'), l, { estilo: 'tarjeta', alCambiar: () => vTaller(id), vacio: 'Este taller no tiene cortes con estos filtros.' });
+    montarCortesColor(cont.querySelector('[data-lista]'), l, { estilo: 'tarjeta', alCambiar: () => vTaller(id), vacio: fTaller.q ? `Ningún corte con “${esc(fTaller.q)}”.` : 'Este taller no tiene cortes con estos filtros.' });
   };
+  cont.querySelector('[data-qt]').addEventListener('input', debounce((e) => { fTaller.q = e.target.value; dibujar(); }, 120));
   cont.querySelector('[data-art]').addEventListener('change', (e) => { fTaller.articulo_id = e.target.value; dibujar(); });
   cont.querySelector('[data-chips]').addEventListener('click', (e) => { const b = e.target.closest('[data-e]'); if (b) { fTaller.estado = b.dataset.e; dibujar(); } });
   dibujar();
@@ -332,7 +343,7 @@ export async function vCortes(params) {
   const dibujar = () => {
     const q = norm(fCortes.q);
     const base = todos.filter((c) => (!fCortes.taller_id || c.taller_id === Number(fCortes.taller_id)) && (!fCortes.articulo_id || c.articulo_id === Number(fCortes.articulo_id)) &&
-      (!q || norm(nCorte(c.numero, c.parte)).startsWith(q) || [c.articulo_nombre, c.articulo_codigo, c.en_local ? '' : c.taller_nombre].some((x) => norm(x).includes(q))));
+      coincideCorte(c, fCortes.q));
     const cuenta = (e) => base.filter((c) => !e || c.estado === e).length;
     V().querySelector('[data-chips]').innerHTML = CHIPS.map(([e, t]) => `<button type="button" class="chip ${fCortes.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${t} <span>${cuenta(e)}</span></button>`).join('');
     const av = V().querySelector('[data-aviso]');
