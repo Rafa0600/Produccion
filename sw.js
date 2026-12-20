@@ -1,7 +1,7 @@
 // MIKRA Producción — service worker (solo para poder instalarla como app).
 // La página SIEMPRE se baja de internet (nunca queda una versión vieja); la copia guardada
 // se usa solo si no hay conexión. Los datos (/api) van siempre directo, nunca se guardan.
-const CACHE = 'mikra-produccion-v5';
+const CACHE = 'mikra-produccion-v6';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

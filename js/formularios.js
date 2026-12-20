@@ -126,7 +126,13 @@ export async function formCorte(c = null, preset = {}) {
             <label><input type="radio" name="estado" value="taller" ${c.estado !== 'finalizado' ? 'checked' : ''}><span>🟡 En el taller</span></label>
             <label><input type="radio" name="estado" value="entregado" ${c.estado === 'finalizado' ? 'checked' : ''}><span>🟢 Entregado</span></label>
           </div>
-          <div class="fila-campos" data-faltan hidden style="margin-top:8px"><div class="campo"><label>¿Cuántas prendas faltan que traiga?</label><input name="faltan" inputmode="numeric" data-miles autocomplete="off" placeholder="Ej: 50"><span class="ayuda">Ya trajo ${numero(c.recibido)}: la cantidad pasa a ser ${numero(c.recibido)} + lo que pongas.</span></div></div>
+          <div class="volver-taller" data-faltan hidden>
+            <p class="vt-tit">Figura que ya trajo ${numero(c.recibido)}. ¿Qué pasó?</p>
+            <label class="vt-op"><input type="radio" name="vt" value="error" checked><span><b>Me equivoqué, no lo trajo</b><small>Borro las entregas que marqué y vuelve al taller como estaba.</small></span></label>
+            <div class="vt-recs" data-recs><p class="muted chico">Cargando entregas…</p></div>
+            <label class="vt-op"><input type="radio" name="vt" value="faltan"><span><b>Lo trajo, pero le faltan prendas</b><small>Dejo lo que trajo y escribo cuántas faltan.</small></span></label>
+            <div class="campo" data-faltan-campo hidden><input name="faltan" inputmode="numeric" data-miles autocomplete="off" placeholder="¿Cuántas faltan? Ej: 50"></div>
+          </div>
           <span class="ayuda" data-estado-ayuda></span></div>` : ''}
         <div class="campo" data-fecha-envio style="max-width:260px"><label>¿Qué día se lo llevaron al taller?</label><input name="fecha_envio" type="date" value="${esc(c ? c.fecha_envio || (c.en_local ? hoyISO() : '') : hoyISO())}" max="${hoyISO()}"><span class="ayuda">Queda en la cuenta del taller como “corte mandado”, sin plata.</span></div>
         <div class="fila-campos">
@@ -151,10 +157,27 @@ export async function formCorte(c = null, preset = {}) {
         // Estado: volver al taller un corte entregado pide cuántas faltan; marcar entregado lo da por terminado.
         if (f.estado) {
           const ayE = el.querySelector('[data-estado-ayuda]'), boxF = el.querySelector('[data-faltan]');
+          let recs = null;
+          const cargarRecs = async () => {
+            if (recs) return;
+            recs = [];
+            try { recs = (await api(`/cortes/${c.id}`)).lista_recepciones || []; } catch { recs = []; }
+            const ult = recs.reduce((m, r) => (!m || r.id > m.id ? r : m), null);
+            el.querySelector('[data-recs]').innerHTML = recs.length ? recs.map((r) => `<label class="vt-rec"><input type="checkbox" data-rec="${r.id}" ${recs.length === 1 || r === ult ? 'checked' : ''}> ${fechaAR(r.fecha)} · <b>${numero(r.cantidad)} prendas</b></label>`).join('')
+              + '<span class="ayuda">Tildá las entregas que no eran.</span>' : '<p class="muted chico">No hay entregas para borrar.</p>';
+          };
+          const verVt = () => {
+            const vt = f.querySelector('[name=vt]:checked')?.value;
+            el.querySelector('[data-recs]').hidden = vt !== 'error';
+            el.querySelector('[data-faltan-campo]').hidden = vt !== 'faltan';
+          };
+          f.querySelectorAll('[name=vt]').forEach((r) => r.addEventListener('change', verVt));
+          verVt();
           const verEstado = () => {
             const est = f.querySelector('[name=estado]:checked')?.value;
             const cant = leerEntero(f.cantidad.value) || 0;
-            boxF.hidden = !(est === 'taller' && c.recibido > 0 && cant <= c.recibido) && !f.faltan.value;
+            boxF.hidden = !(est === 'taller' && c.recibido > 0 && (cant <= c.recibido || boxF.dataset.abierto));
+            if (!boxF.hidden) { boxF.dataset.abierto = '1'; cargarRecs(); }
             ayE.textContent = est === 'entregado' && cant > c.recibido ? `Queda entregado con ${numero(c.recibido)} de ${numero(cant)} (faltan ${numero(cant - c.recibido)} que no va a traer).` : '';
           };
           f.querySelectorAll('[name=estado]').forEach((r) => r.addEventListener('change', verEstado));
@@ -219,7 +242,14 @@ export async function formCorte(c = null, preset = {}) {
         };
         if (f.estado) {
           datos.estado = f.querySelector('[name=estado]:checked')?.value;
-          if (datos.estado === 'taller' && cantidad <= c.recibido) throw new Error(`Ya trajo ${numero(c.recibido)}. Para que vuelva al taller, escribí cuántas prendas faltan que traiga.`);
+          const box = f.querySelector('[data-faltan]');
+          if (datos.estado === 'taller' && box && !box.hidden) {
+            if (f.querySelector('[name=vt]:checked')?.value === 'error') {
+              datos.borrar_recepciones = [...f.querySelectorAll('[data-rec]:checked')].map((x) => Number(x.dataset.rec));
+              if (!datos.borrar_recepciones.length) throw new Error('Tildá la entrega que marcaste por error.');
+              if (datos.cantidad <= c.recibido && f.faltan.value) datos.cantidad = c.cantidad;
+            } else if (cantidad <= c.recibido) throw new Error(`Ya trajo ${numero(c.recibido)}. Escribí cuántas prendas faltan que traiga.`);
+          }
         }
         if (!c) { datos.numero = f.numero.value || null; datos.parte = f.parte.value.trim(); }
         const r = c ? await api(`/cortes/${c.id}`, { method: 'PUT', body: datos }) : await api('/cortes', { method: 'POST', body: datos });
