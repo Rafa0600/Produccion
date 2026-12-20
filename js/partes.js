@@ -1,5 +1,5 @@
 // Partes de un corte (A, B, C…): qué artículos del Excel le tocan a cada una.
-import { esc, numero } from './util.js';
+import { esc, numero, nCorte } from './util.js';
 import { abrirModal } from './ui.js';
 
 const unidades = (filas, art) => filas.filter((f) => f.articulo === art).reduce((s, f) => s + f.u, 0);
@@ -108,6 +108,107 @@ export function elegirPartes({ corte, filas, fotos = {}, plan = null }) {
         const elegidas = partes.filter((p) => sel.has(p.parte));
         if (!elegidas.length) throw new Error('Tocá al menos una parte.');
         resolver({ modo: 'dividir', plan: partes, elegidas });
+      },
+      alCerrar: () => resolver(null),
+    });
+  });
+}
+
+// ── Dividir un corte que ya está cargado (en un taller o sin asignar) ──
+// Por artículo (según el Excel) o por cantidad (ej.: trajo una parte y lo que falta queda en otra letra).
+// Devuelve [{ parte, articulo, cantidad, articulos_excel }] (la primera es el mismo corte) o null.
+export function dividirCorte(c, filas, usadas = []) {
+  const primera = c.parte || 'A';
+  const libres = LETRAS.filter((l) => l !== primera && !usadas.includes(l));
+  const letra = (i) => (i === 0 ? primera : libres[i - 1]);
+  const arts = [...new Set(filas.map((f) => f.articulo))].map((a) => ({ a, u: unidades(filas, a) })).sort((x, y) => y.u - x.u);
+  // Agrupar las filas del Excel (artículo, color o talle) → una parte por grupo, la más grande primero.
+  const grupos = (clave) => {
+    const g = new Map();
+    for (const f of filas) { const k = clave(f); if (!g.has(k)) g.set(k, { k, u: 0, arts: new Set() }); const x = g.get(k); x.u += f.u; x.arts.add(f.articulo); }
+    return [...g.values()].sort((a, b) => b.u - a.u);
+  };
+  const GR = {
+    art: { g: grupos((f) => f.articulo), nombre: (x) => x.k },
+    color: { g: grupos((f) => f.color), nombre: (x) => `${c.articulo_nombre} ${x.k}` },
+    talle: { g: grupos((f) => f.talle), nombre: (x) => `${c.articulo_nombre} T. ${x.k}` },
+  };
+  const porGrupo = (m) => {
+    const ps = GR[m].g.slice(0, 1 + libres.length).map((x, i) => ({ parte: letra(i), articulo: GR[m].nombre(x), cantidad: x.u, articulos_excel: [...x.arts] }));
+    const dif = c.cantidad - ps.reduce((s, p) => s + p.cantidad, 0);   // si el Excel no da justo, la diferencia va a la primera
+    if (ps.length) ps[0].cantidad = Math.max(1, ps[0].cantidad + dif);
+    return ps;
+  };
+  const porArticulo = () => porGrupo('art');
+  const porCantidad = () => {
+    const ya = c.recibido > 0 && c.recibido < c.cantidad ? c.recibido : Math.ceil(c.cantidad / 2);
+    return [{ parte: letra(0), articulo: c.articulo_nombre, cantidad: ya, articulos_excel: [] },
+      { parte: letra(1), articulo: c.articulo_nombre, cantidad: c.cantidad - ya, articulos_excel: [] }];
+  };
+  const puede = (m) => m === 'cant' || GR[m].g.length > 1;
+  let modo = puede('art') ? 'art' : 'cant';
+  const armar = () => (modo === 'cant' ? porCantidad() : porGrupo(modo));
+  let partes = armar();
+  return new Promise((resolver) => {
+    abrirModal({
+      titulo: `✂️ Dividir corte ${nCorte(c.numero, c.parte)}`,
+      ancho: true,
+      textoOk: 'Dividir',
+      cuerpo: `<div class="dv">
+        <p class="muted" style="margin-top:0">Tiene <b>${numero(c.cantidad)} u</b>${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller, con el mismo precio y fecha.</p>
+        <div class="ap-modo dv-modos">
+          <button type="button" data-dv="art" ${puede('art') ? '' : 'disabled'}><span>👕</span><b>Por artículo</b><small>${puede('art') ? `${GR.art.g.length} artículos` : 'uno solo'}</small></button>
+          <button type="button" data-dv="color" ${puede('color') ? '' : 'disabled'}><span>🎨</span><b>Por color</b><small>${puede('color') ? `${GR.color.g.length} colores` : 'uno solo'}</small></button>
+          <button type="button" data-dv="talle" ${puede('talle') ? '' : 'disabled'}><span>📏</span><b>Por talle</b><small>${puede('talle') ? `${GR.talle.g.length} talles` : 'uno solo'}</small></button>
+          <button type="button" data-dv="cant"><span>🔢</span><b>Por cantidad</b><small>a mano, las que quieras</small></button>
+        </div>
+        <p class="muted chico" style="margin:0 0 8px">Podés cambiar el nombre y la cantidad de cada parte, sacar partes o agregar más.</p>
+        <div class="dv-lista" data-lista></div>
+        <button type="button" class="btn-link" data-mas>＋ Otra parte</button>
+        <div class="ap-resumen" data-suma></div></div>`,
+      alAbrir: (el) => {
+        const pintar = () => {
+          el.querySelectorAll('[data-dv]').forEach((b) => b.classList.toggle('activo', b.dataset.dv === modo));
+          el.querySelector('[data-lista]').innerHTML = partes.map((p, i) => `<div class="dv-fila">
+            <span class="ap-letra">${c.numero}-${p.parte}</span>
+            <input data-nom="${i}" value="${esc(p.articulo)}" placeholder="Artículo" autocomplete="off">
+            <span class="dv-cant"><input data-cant="${i}" data-miles inputmode="numeric" value="${numero(p.cantidad)}" autocomplete="off"><small>u</small></span>
+            ${i === 0 ? `<span class="dv-nota" title="Es el mismo corte: se queda con lo que ya trajo">●</span>` : `<button type="button" class="dv-x" data-x="${i}" title="Quitar">✕</button>`}
+            ${p.articulos_excel.length ? `<div class="dv-ex">Excel: ${p.articulos_excel.map(esc).join(' + ')}</div>` : ''}</div>`).join('');
+          el.querySelector('[data-mas]').hidden = partes.length >= 1 + libres.length;
+          sumar();
+        };
+        const sumar = () => {
+          const s = partes.reduce((t, p) => t + (p.cantidad || 0), 0);
+          const ok = s === c.cantidad;
+          el.querySelector('[data-suma]').innerHTML = `${partes.map((p) => `<b>${c.numero}-${p.parte}</b> ${numero(p.cantidad || 0)} u`).join(' · ')}<br>
+            <span class="${ok ? 'dv-ok' : 'dv-mal'}">Suman ${numero(s)} de ${numero(c.cantidad)}${ok ? ' ✓' : ` — ${s < c.cantidad ? 'faltan' : 'sobran'} ${numero(Math.abs(c.cantidad - s))}`}</span>`;
+        };
+        el.addEventListener('click', (e) => {
+          const m = e.target.closest('[data-dv]');
+          if (m && !m.disabled) { modo = m.dataset.dv; partes = armar(); pintar(); return; }
+          if (e.target.closest('[data-mas]')) { partes.push({ parte: letra(partes.length), articulo: c.articulo_nombre, cantidad: 0, articulos_excel: [] }); pintar(); return; }
+          const x = e.target.closest('[data-x]');
+          if (x) { partes.splice(+x.dataset.x, 1); partes.forEach((p, i) => { p.parte = letra(i); }); pintar(); }
+        });
+        el.addEventListener('input', (e) => {
+          const n = e.target.dataset.nom, k = e.target.dataset.cant;
+          if (n !== undefined) partes[+n].articulo = e.target.value;
+          if (k !== undefined) {
+            partes[+k].cantidad = parseInt(e.target.value.replace(/\D/g, ''), 10) || 0;
+            // Con dos partes, la otra se ajusta sola para que sume el total.
+            if (partes.length === 2) { const o = +k === 0 ? 1 : 0; partes[o].cantidad = Math.max(0, c.cantidad - partes[+k].cantidad); el.querySelector(`[data-cant="${o}"]`).value = numero(partes[o].cantidad); }
+            sumar();
+          }
+        });
+        pintar();
+      },
+      alEnviar: () => {
+        if (partes.some((p) => !(p.cantidad > 0))) throw new Error('Cada parte tiene que tener prendas.');
+        if (partes.some((p) => !p.articulo.trim())) throw new Error('Escribí el artículo de cada parte.');
+        const s = partes.reduce((t, p) => t + p.cantidad, 0);
+        if (s !== c.cantidad) throw new Error(`Las partes tienen que sumar ${numero(c.cantidad)} (ahora suman ${numero(s)}).`);
+        resolver(partes.map((p) => ({ ...p, articulo: p.articulo.trim() })));
       },
       alCerrar: () => resolver(null),
     });

@@ -5,7 +5,23 @@ import { api, esc, pesos, numero, fechaAR, nCorte } from './util.js';
 import { aviso, icono } from './ui.js';
 import { puede } from './nucleo.js';
 import { formCorte, formRecepcion } from './formularios.js';
-import { elegirArticulos } from './partes.js';
+import { elegirArticulos, dividirCorte } from './partes.js';
+
+// ✂️ Dividir: trae los artículos del Excel de ese corte y las letras ya usadas, abre la ventana y guarda.
+export async function accionDividir(c) {
+  let filas = [];
+  try { filas = (await api(`/cortes/${c.id}/talles`)).filas; } catch { filas = []; }
+  let usadas = [];
+  try { usadas = (await api('/cortes', { query: { q: String(c.numero), estado: 'todos' } })).cortes.filter((x) => x.numero === c.numero && x.id !== c.id).map((x) => x.parte); } catch { usadas = []; }
+  const partes = await dividirCorte(c, filas, usadas);
+  if (!partes) return false;
+  try {
+    const r = await api(`/cortes/${c.id}/dividir`, { method: 'POST', body: { partes } });
+    cacheTalles.delete(c.id);
+    aviso(`Listo: ${r.partes.join(', ')}.`, 'ok');
+    return true;
+  } catch (e) { aviso(e.message, 'error'); return false; }
+}
 
 export const COLOR = { local: 'rojo', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
 export const TEXTO_ESTADO = { local: 'Sin asignar', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
@@ -99,6 +115,7 @@ function detalle(c) {
       ${puede('operador') && c.estado === 'local' ? `<button class="btn btn-primario" data-b="editar">🚚 Llevar a un taller</button>` : ''}
       <a class="btn" href="${esc(urlPdf(c))}" target="_blank" rel="noopener noreferrer">📄 ${tienePdf(c) ? 'Ver PDF' : 'Buscar PDF en Drive'}</a>
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="editar">${icono('editar')} Editar</button>` : ''}
+      ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="dividir">✂️ Dividir</button>` : ''}
       <a class="btn" href="#/cortes/${c.id}">Ver todo</a>
     </div>`;
 }
@@ -160,6 +177,7 @@ export function montarCortesColor(cont, cortes, op = {}) {
     const c = cortes[+it.dataset.i];
     const b = e.target.closest('[data-b]')?.dataset.b;
     if (b === 'recibir') { if (await formRecepcion(c)) op.alCambiar?.(); return; }
+    if (b === 'dividir') { if (await accionDividir(c)) op.alCambiar?.(); return; }
     if (b === 'editar') { if (await formCorte(c)) op.alCambiar?.(); return; }
     if (!e.target.closest('.cc-cab')) return;
     if (largo) { largo = false; return; } // fue un apretón largo: no abrir/cerrar
