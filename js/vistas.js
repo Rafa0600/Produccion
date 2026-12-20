@@ -2,7 +2,7 @@
 import { api, esc, pesos, numero, fechaAR, fechaHoraAR, hoyISO, inicioMesISO, mesCorto, descargarCSV, csvPesos, debounce, nCorte } from './util.js';
 import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, etqTipo, NOMBRE_TIPO, queSaldo, progreso, montarTabla, opciones, tj } from './ui.js';
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
-import { montarCortesColor, punto, tablaTalles, accionDividir } from './cortes-color.js';
+import { montarCortesColor, punto, tablaTalles, accionDividir, editarNota, verHistorial } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
 import { elegirPartes } from './partes.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
@@ -509,6 +509,8 @@ export async function vCorte(id) {
   else if (c.estado === 'finalizado' && !c.cerrado && puede('admin')) acc.push({ texto: 'Recibir excedente', icono: 'recepcion', rol: 'admin', accion: async () => { if (await formRecepcion(c)) recargar(); } });
   if (c.estado !== 'anulado') acc.push({ texto: 'Editar', icono: 'editar', rol: 'operador', accion: async () => { if (await formCorte(c)) recargar(); } });
   if (c.estado !== 'anulado') acc.push({ texto: '✂️ Dividir', rol: 'operador', accion: async () => { if (await accionDividir(c)) recargar(); } });
+  acc.push({ texto: c.observaciones ? '📝 Cambiar nota' : '📝 Nota', rol: 'operador', accion: async () => { if (await editarNota(c)) recargar(); } });
+  acc.push({ texto: '🕘 Historial de cambios', accion: () => verHistorial(c) });
   acc.push({ texto: 'Imprimir', icono: 'imprimir', accion: () => window.print() });
   acciones(acc, icono);
 

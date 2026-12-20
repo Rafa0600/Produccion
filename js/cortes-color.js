@@ -2,10 +2,36 @@
 // Tocar despliega el detalle (sin salir de la página); tocar de nuevo lo cierra.
 // Mantener apretado abre el PDF del corte (link de Drive).
 import { api, esc, pesos, numero, fechaAR, nCorte } from './util.js';
-import { aviso, icono } from './ui.js';
+import { aviso, icono, abrirModal } from './ui.js';
 import { puede } from './nucleo.js';
 import { formCorte, formRecepcion } from './formularios.js';
 import { elegirArticulos, dividirCorte } from './partes.js';
+
+const notaChica = (c) => (c.observaciones ? `<span class="cc-nota-chica">📝 ${esc(c.observaciones)}</span>` : '');
+
+// 📝 Nota del corte: se ve en la lista y arriba del detalle.
+export function editarNota(c) {
+  return new Promise((resolver) => abrirModal({
+    titulo: `📝 Nota del corte ${nCorte(c.numero, c.parte)}`,
+    cuerpo: `<div class="campo"><textarea name="nota" rows="5" maxlength="2000" placeholder="Ej.: le falta el elástico, viene el viernes, cobrar aparte los retazos…">${esc(c.observaciones || '')}</textarea>
+      <span class="ayuda">Se ve en la lista y arriba del corte. Dejala vacía para borrarla.</span></div>`,
+    alAbrir: (el) => el.querySelector('textarea').focus(),
+    alEnviar: async (f) => { await api(`/cortes/${c.id}/nota`, { method: 'PUT', body: { nota: f.nota.value } }); aviso('Nota guardada.', 'ok'); resolver(true); },
+    alCerrar: () => resolver(false),
+  }));
+}
+
+// 🕘 Historial de cambios de ese corte (quién, qué y cuándo).
+export async function verHistorial(c) {
+  let filas = [];
+  try { filas = (await api(`/cortes/${c.id}/historial`)).filas; } catch (e) { aviso(e.message, 'error'); return; }
+  const cuando = (f) => { const d = new Date(f.replace(' ', 'T') + 'Z'); return isNaN(d) ? f : d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  abrirModal({
+    titulo: `🕘 Historial del corte ${nCorte(c.numero, c.parte)}`, ancho: true, sinOk: true, textoCancelar: 'Cerrar',
+    cuerpo: filas.length ? `<ol class="hist">${filas.map((f) => `<li><span class="hist-cuando">${esc(cuando(f.fecha))} · <b>${esc(f.usuario || '—')}</b></span>${esc(f.accion)}</li>`).join('')}</ol>`
+      : '<p class="muted">Todavía no hay cambios registrados de este corte.</p>',
+  });
+}
 
 // ✂️ Dividir: trae los artículos del Excel de ese corte y las letras ya usadas, abre la ventana y guarda.
 export async function accionDividir(c) {
@@ -107,8 +133,9 @@ function detalle(c) {
       ${c.en_local ? '' : fila('Lo llevaron el', c.fecha_envio ? `${fechaAR(c.fecha_envio)}${c.estado === 'pendiente' && dias !== null ? ` <span class="muted">(hace ${dias} ${dias === 1 ? 'día' : 'días'})</span>` : ''}` : '<span class="muted">sin fecha</span>')}
       ${c.en_local ? '' : fila('Ya trajo', `${numero(c.recibido)} de ${numero(c.cantidad)}${c.pendiente ? ` · <b>faltan ${numero(c.pendiente)}</b>` : ''}`)}
       ${c.ultima_recepcion ? fila('Última entrega', fechaAR(c.ultima_recepcion)) : ''}
-      ${c.observaciones ? `<div class="ancho"><dt>Observaciones</dt><dd>${esc(c.observaciones)}</dd></div>` : ''}
+
     </dl>
+    ${c.observaciones ? `<div class="cc-nota" ${puede('operador') ? 'data-b="nota" role="button" title="Tocá para cambiarla"' : ''}>📝 ${esc(c.observaciones)}</div>` : ''}
     <div class="tt-box" data-talles><p class="muted chico">Cargando colores y talles…</p></div>
     <div class="det-acc">
       ${puede('operador') && c.estado === 'pendiente' ? `<button class="btn btn-ok" data-b="recibir">${icono('recepcion')} Recibir prendas</button>` : ''}
@@ -116,6 +143,8 @@ function detalle(c) {
       <a class="btn" href="${esc(urlPdf(c))}" target="_blank" rel="noopener noreferrer">📄 ${tienePdf(c) ? 'Ver PDF' : 'Buscar PDF en Drive'}</a>
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="editar">${icono('editar')} Editar</button>` : ''}
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="dividir">✂️ Dividir</button>` : ''}
+      ${puede('operador') ? `<button class="btn" data-b="nota">📝 ${c.observaciones ? 'Cambiar nota' : 'Nota'}</button>` : ''}
+      <button class="btn" data-b="historial">🕘 Historial de cambios</button>
       <a class="btn" href="#/cortes/${c.id}">Ver todo</a>
     </div>`;
 }
@@ -133,7 +162,7 @@ export function montarCortesColor(cont, cortes, op = {}) {
         <span class="cc-num">${nCorte(c.numero, c.parte)}</span>
         <span class="cc-medio"><span class="cc-art">${esc(c.articulo_nombre)}</span>
           <span class="cc-nums">${numero(c.cantidad)} u. × ${pesos(c.precio_unitario)} = <b>${pesos(c.total)}</b></span>
-          <span class="cc-estado">${punto(c.estado)} ${estadoTxt(c)}</span></span>
+          <span class="cc-estado">${punto(c.estado)} ${estadoTxt(c)}</span>${notaChica(c)}</span>
         <span class="cc-chev">›</span>
       </button>
       <div class="cc-det" hidden></div>
@@ -142,7 +171,7 @@ export function montarCortesColor(cont, cortes, op = {}) {
       <button type="button" class="cc-cab">
         <span class="cc-num">${nCorte(c.numero, c.parte)}</span>
         <span class="cc-medio"><span class="cc-art">${esc(c.articulo_nombre)}</span>
-          <span class="cc-estado">${punto(c.estado)} ${estadoTxt(c)}${op.conTaller && !c.en_local ? ` · <b>${esc(c.taller_nombre)}</b>` : ''}</span></span>
+          <span class="cc-estado">${punto(c.estado)} ${estadoTxt(c)}${op.conTaller && !c.en_local ? ` · <b>${esc(c.taller_nombre)}</b>` : ''}</span>${notaChica(c)}</span>
         <span class="cc-chev">›</span>
       </button>
       <div class="cc-det" hidden></div>
@@ -178,6 +207,8 @@ export function montarCortesColor(cont, cortes, op = {}) {
     const b = e.target.closest('[data-b]')?.dataset.b;
     if (b === 'recibir') { if (await formRecepcion(c)) op.alCambiar?.(); return; }
     if (b === 'dividir') { if (await accionDividir(c)) op.alCambiar?.(); return; }
+    if (b === 'nota') { if (await editarNota(c)) op.alCambiar?.(); return; }
+    if (b === 'historial') { verHistorial(c); return; }
     if (b === 'editar') { if (await formCorte(c)) op.alCambiar?.(); return; }
     if (!e.target.closest('.cc-cab')) return;
     if (largo) { largo = false; return; } // fue un apretón largo: no abrir/cerrar
