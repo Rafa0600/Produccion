@@ -410,7 +410,7 @@ function montarNuevos(cont, todosNuevos, recargar) {
       ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button>
         ${n.tipo === 'app' ? `<button type="button" class="btn btn-secundario btn-chico" data-dividir="${i}">✂️ Dividir</button>` : ''}
         <button type="button" class="btn btn-secundario btn-chico" data-ocultar="${i}">${n.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
-        ${n.tipo === 'excel' ? `<button type="button" class="btn-link" data-descartar="${i}">No es un corte</button>` : ''}</div>` : ''}
+        <button type="button" class="btn btn-chico btn-borrar" data-descartar="${i}">🗑 Eliminar</button></div>` : ''}
     </div>`).join('')}</div></div>`;
   // 📐 Tizadas sin ingresar: número de la carpeta de tizadas que no está ni en la app ni en el Excel.
   const btnTiz = cont.querySelector('[data-tizadas]');
@@ -509,8 +509,12 @@ function montarNuevos(cont, todosNuevos, recargar) {
     }
     if (d) {
       const n = nuevos[+d.dataset.descartar];
-      if (!(await confirmar({ titulo: `Descartar ${n.corte}`, mensaje: 'Deja de aparecer en esta lista (no borra nada del Excel).', textoOk: 'Descartar' }))) return;
-      try { await api(`/cortes-nuevos/${encodeURIComponent(n.corte)}/descartar`, { method: 'POST', body: {} }); recargar(); } catch (er) { aviso(er.message, 'error'); }
+      if (!(await confirmar({ titulo: `Eliminar el corte ${n.corte}`, mensaje: `Sale de “Cortes a asignar” para siempre (ej.: lo unificaste con otro corte).${n.tipo === 'excel' ? ' No borra nada del Excel.' : ' Queda anulado en la app.'}`, textoOk: 'Eliminar', peligro: true }))) return;
+      try {
+        if (n.tipo === 'app') await api(`/cortes/${n.id}/anular`, { method: 'POST', body: { motivo: 'Eliminado desde Cortes a asignar (unificado con otro corte)' } });
+        else await api(`/cortes-nuevos/${encodeURIComponent(n.corte)}/descartar`, { method: 'POST', body: {} });
+        aviso(`Corte ${n.corte} eliminado.`, 'ok'); recargar();
+      } catch (er) { aviso(er.message, 'error'); }
     }
   };
 }

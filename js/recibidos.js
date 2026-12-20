@@ -1,6 +1,6 @@
 // 📥 Cortes recibidos: todo lo que trajeron los talleres entre dos fechas, con el detalle para mandar por WhatsApp.
 import { api, esc, pesos, numero, fechaAR, hoyISO, nCorte } from './util.js';
-import { abrirModal, aviso } from './ui.js';
+import { abrirModal, aviso, confirmar } from './ui.js';
 
 const diaMenos = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 const lunes = (iso) => { const d = new Date(iso + 'T12:00:00Z'); return diaMenos(iso, (d.getUTCDay() + 6) % 7); };
@@ -119,14 +119,23 @@ export async function verTizadas(alCambiar) {
           ${!l.length ? `<div class="vacio">${verOc ? 'No hay ocultos.' : '✓ No falta ingresar ninguno.'}</div>` : `<div class="tz-lista">${l.map((t) => `<div class="tz-fila">
             <span class="cc-num">${t.numero}</span>
             <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)} · ${dias(t.fecha)}` : ''}</small></span>
-            <button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">${t.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button></div>`).join('')}</div>`}
+            <span class="tz-bts"><button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">${t.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
+            <button type="button" class="btn btn-chico btn-borrar" data-del="${t.numero}">🗑 Eliminar</button></span></div>`).join('')}</div>`}
           ${viejas.length ? `<details class="tz-viejas"><summary>Tizadas viejas, de hace más de 3 meses (${viejas.length})</summary><div class="tz-lista">${viejas.map((t) => `<div class="tz-fila">
             <span class="cc-num">${t.numero}</span>
             <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)}` : ''}</small></span>
-            <button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">🙈 Ocultar</button></div>`).join('')}</div></details>` : ''}`;
+            <span class="tz-bts"><button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">🙈 Ocultar</button>
+            <button type="button" class="btn btn-chico btn-borrar" data-del="${t.numero}">🗑 Eliminar</button></span></div>`).join('')}</div></details>` : ''}`;
       };
       box.addEventListener('click', async (e) => {
         if (e.target.closest('[data-voc]')) { verOc = !verOc; pintar(); return; }
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          const n = +del.dataset.del;
+          if (!(await confirmar({ titulo: `Eliminar la tizada ${n}`, mensaje: `El ${n} sale de esta lista para siempre y no te avisa más (ej.: lo unificaste con otro corte). No borra el archivo de la carpeta.`, textoOk: 'Eliminar', peligro: true }))) return;
+          try { await api(`/tizadas/${n}/eliminar`, { method: 'POST', body: {} }); d.faltantes = d.faltantes.filter((x) => x.numero !== n); pintar(); alCambiar?.(); aviso(`Tizada ${n} eliminada.`, 'ok'); } catch (er) { aviso(er.message, 'error'); }
+          return;
+        }
         const b = e.target.closest('[data-oc]'); if (!b) return;
         const t = d.faltantes.find((x) => x.numero === +b.dataset.oc);
         try { await api('/asignar/ocultar', { method: 'POST', body: { clave: 't:' + t.numero, oculto: !t.oculto } }); t.oculto = !t.oculto; pintar(); alCambiar?.(); } catch (er) { aviso(er.message, 'error'); }
