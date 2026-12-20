@@ -1,5 +1,5 @@
 // Partes de un corte (A, B, C…): qué artículos del Excel le tocan a cada una.
-import { esc, numero, nCorte } from './util.js';
+import { esc, numero, nCorte, aCentavos, centavosATexto } from './util.js';
 import { abrirModal } from './ui.js';
 
 const unidades = (filas, art) => filas.filter((f) => f.articulo === art).reduce((s, f) => s + f.u, 0);
@@ -145,21 +145,26 @@ export function dividirCorte(c, filas, usadas = []) {
     return [{ parte: letra(0), articulo: c.articulo_nombre, cantidad: ya, articulos_excel: [] },
       { parte: letra(1), articulo: c.articulo_nombre, cantidad: c.cantidad - ya, articulos_excel: [] }];
   };
+  // Si el Excel no tiene datos para ese modo, igual se puede: arranca con dos partes a mano.
   const puede = (m) => m === 'cant' || GR[m].g.length > 1;
+  const info = (m, que) => (puede(m) ? `${GR[m].g.length} ${que}` : 'a mano');
   let modo = puede('art') ? 'art' : 'cant';
-  const armar = () => (modo === 'cant' ? porCantidad() : porGrupo(modo));
-  let partes = armar();
+  const armar = () => (modo === 'cant' || !puede(modo) ? porCantidad() : porGrupo(modo));
+  const precioIni = c.precio_unitario ? centavosATexto(c.precio_unitario) : '';
+  const armar0 = armar;
+  const armarP = () => armar0().map((p) => ({ ...p, precio: precioIni }));
+  let partes = armarP();
   return new Promise((resolver) => {
     abrirModal({
       titulo: `✂️ Dividir corte ${nCorte(c.numero, c.parte)}`,
       ancho: true,
       textoOk: 'Dividir',
       cuerpo: `<div class="dv">
-        <p class="muted" style="margin-top:0">Tiene <b>${numero(c.cantidad)} u</b>${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller, con el mismo precio y fecha.</p>
+        <p class="muted" style="margin-top:0">Tiene <b>${numero(c.cantidad)} u</b>${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller y con la misma fecha. Podés cambiar artículo, cantidad y precio de cada parte (después también con ✏️ Editar).</p>
         <div class="ap-modo dv-modos">
-          <button type="button" data-dv="art" ${puede('art') ? '' : 'disabled'}><span>👕</span><b>Por artículo</b><small>${puede('art') ? `${GR.art.g.length} artículos` : 'uno solo'}</small></button>
-          <button type="button" data-dv="color" ${puede('color') ? '' : 'disabled'}><span>🎨</span><b>Por color</b><small>${puede('color') ? `${GR.color.g.length} colores` : 'uno solo'}</small></button>
-          <button type="button" data-dv="talle" ${puede('talle') ? '' : 'disabled'}><span>📏</span><b>Por talle</b><small>${puede('talle') ? `${GR.talle.g.length} talles` : 'uno solo'}</small></button>
+          <button type="button" data-dv="art"><span>👕</span><b>Por artículo</b><small>${info('art', 'artículos')}</small></button>
+          <button type="button" data-dv="color"><span>🎨</span><b>Por color</b><small>${info('color', 'colores')}</small></button>
+          <button type="button" data-dv="talle"><span>📏</span><b>Por talle</b><small>${info('talle', 'talles')}</small></button>
           <button type="button" data-dv="cant"><span>🔢</span><b>Por cantidad</b><small>a mano, las que quieras</small></button>
         </div>
         <p class="muted chico" style="margin:0 0 8px">Podés cambiar el nombre y la cantidad de cada parte, sacar partes o agregar más.</p>
@@ -173,6 +178,7 @@ export function dividirCorte(c, filas, usadas = []) {
             <span class="ap-letra">${c.numero}-${p.parte}</span>
             <input data-nom="${i}" value="${esc(p.articulo)}" placeholder="Artículo" autocomplete="off">
             <span class="dv-cant"><input data-cant="${i}" data-miles inputmode="numeric" value="${numero(p.cantidad)}" autocomplete="off"><small>u</small></span>
+            <span class="dv-precio"><small>$</small><input data-precio="${i}" data-plata inputmode="decimal" value="${esc(p.precio)}" placeholder="precio x u" autocomplete="off"></span>
             ${i === 0 ? `<span class="dv-nota" title="Es el mismo corte: se queda con lo que ya trajo">●</span>` : `<button type="button" class="dv-x" data-x="${i}" title="Quitar">✕</button>`}
             ${p.articulos_excel.length ? `<div class="dv-ex">Excel: ${p.articulos_excel.map(esc).join(' + ')}</div>` : ''}</div>`).join('');
           el.querySelector('[data-mas]').hidden = partes.length >= 1 + libres.length;
@@ -182,17 +188,18 @@ export function dividirCorte(c, filas, usadas = []) {
           const s = partes.reduce((t, p) => t + (p.cantidad || 0), 0);
           const ok = s === c.cantidad;
           el.querySelector('[data-suma]').innerHTML = `${partes.map((p) => `<b>${c.numero}-${p.parte}</b> ${numero(p.cantidad || 0)} u`).join(' · ')}<br>
-            <span class="${ok ? 'dv-ok' : 'dv-mal'}">Suman ${numero(s)} de ${numero(c.cantidad)}${ok ? ' ✓' : ` — ${s < c.cantidad ? 'faltan' : 'sobran'} ${numero(Math.abs(c.cantidad - s))}`}</span>`;
+            <span class="${ok ? 'dv-ok' : 'dv-mal'}">Suman ${numero(s)} de ${numero(c.cantidad)}${ok ? ' ✓' : ` — el corte queda con ${numero(s)} (${s < c.cantidad ? 'menos' : 'más'} ${numero(Math.abs(c.cantidad - s))})`}</span>`;
         };
         el.addEventListener('click', (e) => {
           const m = e.target.closest('[data-dv]');
-          if (m && !m.disabled) { modo = m.dataset.dv; partes = armar(); pintar(); return; }
-          if (e.target.closest('[data-mas]')) { partes.push({ parte: letra(partes.length), articulo: c.articulo_nombre, cantidad: 0, articulos_excel: [] }); pintar(); return; }
+          if (m) { modo = m.dataset.dv; partes = armarP(); pintar(); return; }
+          if (e.target.closest('[data-mas]')) { partes.push({ parte: letra(partes.length), articulo: c.articulo_nombre, cantidad: 0, articulos_excel: [], precio: precioIni }); pintar(); return; }
           const x = e.target.closest('[data-x]');
           if (x) { partes.splice(+x.dataset.x, 1); partes.forEach((p, i) => { p.parte = letra(i); }); pintar(); }
         });
         el.addEventListener('input', (e) => {
-          const n = e.target.dataset.nom, k = e.target.dataset.cant;
+          const n = e.target.dataset.nom, k = e.target.dataset.cant, pr = e.target.dataset.precio;
+          if (pr !== undefined) { partes[+pr].precio = e.target.value; return; }
           if (n !== undefined) partes[+n].articulo = e.target.value;
           if (k !== undefined) {
             partes[+k].cantidad = parseInt(e.target.value.replace(/\D/g, ''), 10) || 0;
@@ -207,8 +214,7 @@ export function dividirCorte(c, filas, usadas = []) {
         if (partes.some((p) => !(p.cantidad > 0))) throw new Error('Cada parte tiene que tener prendas.');
         if (partes.some((p) => !p.articulo.trim())) throw new Error('Escribí el artículo de cada parte.');
         const s = partes.reduce((t, p) => t + p.cantidad, 0);
-        if (s !== c.cantidad) throw new Error(`Las partes tienen que sumar ${numero(c.cantidad)} (ahora suman ${numero(s)}).`);
-        resolver(partes.map((p) => ({ ...p, articulo: p.articulo.trim() })));
+        resolver(partes.map(({ precio, ...p }) => ({ ...p, articulo: p.articulo.trim(), precio_unitario: precio.trim() ? aCentavos(precio) : 0 })));
       },
       alCerrar: () => resolver(null),
     });

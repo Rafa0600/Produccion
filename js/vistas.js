@@ -393,6 +393,7 @@ function montarNuevos(cont, todosNuevos, recargar) {
       <div class="nuevo-det" data-det="${i}" hidden></div>
       ${n.pdf_drive ? `<a class="nuevo-pdf" href="https://drive.google.com/file/d/${encodeURIComponent(n.pdf_drive)}/view" target="_blank" rel="noopener noreferrer">📄 Ver PDF</a>` : ''}
       ${puede('operador') ? `<div class="nuevo-acc"><button type="button" class="btn btn-primario" data-asignar="${i}">Asignar</button>
+        ${n.tipo === 'app' ? `<button type="button" class="btn btn-secundario btn-chico" data-dividir="${i}">✂️ Dividir</button>` : ''}
         <button type="button" class="btn btn-secundario btn-chico" data-ocultar="${i}">${n.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
         ${n.tipo === 'excel' ? `<button type="button" class="btn-link" data-descartar="${i}">No es un corte</button>` : ''}</div>` : ''}
     </div>`).join('')}</div></div>`;
@@ -432,6 +433,11 @@ function montarNuevos(cont, todosNuevos, recargar) {
         }
         catch (er) { det.innerHTML = `<p class="muted chico">${esc(er.message)}</p>`; }
       }
+      return;
+    }
+    const dv = e.target.closest('[data-dividir]');
+    if (dv) {
+      try { const c = await api(`/cortes/${nuevos[+dv.dataset.dividir].id}`); if (await accionDividir(c)) recargar(); } catch (er) { aviso(er.message, 'error'); }
       return;
     }
     const a = e.target.closest('[data-asignar]');
