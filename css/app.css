@@ -711,3 +711,8 @@ button.nuevo-cab { width: 100%; background: none; border: 0; padding: 0; font: i
 .hist li { padding: 9px 12px; border: 1px solid var(--borde); border-radius: 12px; background: #fff; line-height: 1.35; }
 .hist-cuando { display: block; font-size: 12.5px; color: var(--texto-2); margin-bottom: 2px; }
 .dv-aviso { margin: 0 0 10px; padding: 10px 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; color: #065f46; }
+.seg-estado { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg-estado label { cursor: pointer; }
+.seg-estado input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-estado span { display: block; text-align: center; padding: 11px 8px; border: 2px solid var(--borde); border-radius: 12px; font-weight: 700; background: #fff; }
+.seg-estado input:checked + span { border-color: #2563eb; background: #eff6ff; }

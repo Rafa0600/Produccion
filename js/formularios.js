@@ -121,6 +121,13 @@ export async function formCorte(c = null, preset = {}) {
           <input name="articulo" list="dl-articulos" autocomplete="off" required value="${esc(artSel ? artSel.nombre : (preset.articulo || ''))}" placeholder="Ej: Short Dama Cey">
           <datalist id="dl-articulos">${aActivos.map((a) => `<option value="${esc(a.nombre)}"></option>`).join('')}</datalist>
           <span class="ayuda">${preset.articulo ? 'Viene del Excel. ' : ''}Escribí lo que quieras (ej: “Short Dama Cey + retazos”): si no existe, se crea solo.</span></div>
+        ${c && !c.en_local && c.estado !== 'anulado' ? `<div class="campo" data-estado-campo><label>Estado</label>
+          <div class="seg-estado">
+            <label><input type="radio" name="estado" value="taller" ${c.estado !== 'finalizado' ? 'checked' : ''}><span>🟡 En el taller</span></label>
+            <label><input type="radio" name="estado" value="entregado" ${c.estado === 'finalizado' ? 'checked' : ''}><span>🟢 Entregado</span></label>
+          </div>
+          <div class="fila-campos" data-faltan hidden style="margin-top:8px"><div class="campo"><label>¿Cuántas prendas faltan que traiga?</label><input name="faltan" inputmode="numeric" data-miles autocomplete="off" placeholder="Ej: 50"><span class="ayuda">Ya trajo ${numero(c.recibido)}: la cantidad pasa a ser ${numero(c.recibido)} + lo que pongas.</span></div></div>
+          <span class="ayuda" data-estado-ayuda></span></div>` : ''}
         <div class="campo" data-fecha-envio style="max-width:260px"><label>¿Qué día se lo llevaron al taller?</label><input name="fecha_envio" type="date" value="${esc(c ? c.fecha_envio || (c.en_local ? hoyISO() : '') : hoyISO())}" max="${hoyISO()}"><span class="ayuda">Queda en la cuenta del taller como “corte mandado”, sin plata.</span></div>
         <div class="fila-campos">
           <div class="campo"><label>Cantidad de prendas *</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${esc(conPuntos(c?.cantidad ?? preset.cantidad ?? ''))}"></div>
@@ -141,6 +148,20 @@ export async function formCorte(c = null, preset = {}) {
         f.taller_id.addEventListener('change', verFecha);
         verFecha();
         f.cantidad.addEventListener('input', recalcular);
+        // Estado: volver al taller un corte entregado pide cuántas faltan; marcar entregado lo da por terminado.
+        if (f.estado) {
+          const ayE = el.querySelector('[data-estado-ayuda]'), boxF = el.querySelector('[data-faltan]');
+          const verEstado = () => {
+            const est = f.querySelector('[name=estado]:checked')?.value;
+            const cant = leerEntero(f.cantidad.value) || 0;
+            boxF.hidden = !(est === 'taller' && c.recibido > 0 && cant <= c.recibido) && !f.faltan.value;
+            ayE.textContent = est === 'entregado' && cant > c.recibido ? `Queda entregado con ${numero(c.recibido)} de ${numero(cant)} (faltan ${numero(cant - c.recibido)} que no va a traer).` : '';
+          };
+          f.querySelectorAll('[name=estado]').forEach((r) => r.addEventListener('change', verEstado));
+          f.faltan.addEventListener('input', () => { const n = leerEntero(f.faltan.value) || 0; if (n > 0) { f.cantidad.value = conPuntos(c.recibido + n); recalcular(); } verEstado(); });
+          f.cantidad.addEventListener('input', verEstado);
+          verEstado();
+        }
         f.precio.addEventListener('input', recalcular);
         // Sugerir el último precio usado para ese artículo
         const sugerir = async () => {
@@ -196,6 +217,10 @@ export async function formCorte(c = null, preset = {}) {
           articulo_id: art.id, cantidad, precio_unitario: precio, observaciones: valor(f, 'observaciones'),
           fecha_envio: f.fecha_envio.value || null,
         };
+        if (f.estado) {
+          datos.estado = f.querySelector('[name=estado]:checked')?.value;
+          if (datos.estado === 'taller' && cantidad <= c.recibido) throw new Error(`Ya trajo ${numero(c.recibido)}. Para que vuelva al taller, escribí cuántas prendas faltan que traiga.`);
+        }
         if (!c) { datos.numero = f.numero.value || null; datos.parte = f.parte.value.trim(); }
         const r = c ? await api(`/cortes/${c.id}`, { method: 'PUT', body: datos }) : await api('/cortes', { method: 'POST', body: datos });
         aviso(c ? `Corte N.º ${nCorte(r.numero, r.parte)} actualizado.` : `Corte N.º ${nCorte(r.numero, r.parte)} registrado.`, 'ok');
