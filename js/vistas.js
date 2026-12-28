@@ -4,7 +4,7 @@ import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, et
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
 import { montarCortesColor, punto, tablaTalles, accionDividir, editarNota, verHistorial } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
-import { abrirRecibidos, verTizadas, esReciente } from './recibidos.js';
+import { abrirRecibidos, verTizadas, esReciente, verPagos } from './recibidos.js';
 import { elegirPartes } from './partes.js';
 import { formTaller, formArticulo, formCorte, formRecepcion, formEditarRecepcion, formMovimiento, formDocumento, formUsuario } from './formularios.js';
 
@@ -197,7 +197,10 @@ export async function vTaller(id, pestana = 'cortes') {
         <small>${enCuenta ? '‹ Volver a los cortes' : 'Ver cuenta corriente ›'}</small>
       </a>
     </div>
+    <button type="button" class="btn btn-ver-pagos" data-ver-pagos>💵 Ver pagos</button>
     <div data-pestana></div>`;
+  V().querySelector('[data-ver-pagos]').addEventListener('click', () => verPagos(t, {
+    editar: puede('operador') ? (p) => formMovimiento('pago', {}, p) : null, alCambiar: () => vTaller(id, pestana) }));
   const cont = V().querySelector('[data-pestana]');
   if (enCuenta) return cuentaCorriente(cont, t.id, nav);
   const cortes = t.cortes || [];

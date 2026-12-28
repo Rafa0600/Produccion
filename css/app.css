@@ -746,3 +746,11 @@ button.boton-grande { width: 100%; font: inherit; text-align: left; cursor: poin
 .btn-borrar { background: #fff; color: #b91c1c; border-color: #fecaca; }
 .btn-borrar:hover { background: #fef2f2; }
 .tz-bts { display: grid; gap: 6px; }
+
+/* 💵 Ver pagos del taller */
+.btn-ver-pagos { width: 100%; height: 48px; margin: 0 0 14px; justify-content: center; font-size: 16px; font-weight: 700; border-radius: 14px; }
+.pg-tot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; margin-bottom: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; }
+.pg-tot b { font-size: 20px; }
+.pg-fila { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; width: 100%; padding: 11px 12px; align-items: baseline; border: 0; border-top: 1px solid #f1f5f9; background: #fff; font: inherit; color: inherit; text-align: left; }
+button.pg-fila { cursor: pointer; } button.pg-fila:hover { background: #f8fafc; }
+.pg-f { font-variant-numeric: tabular-nums; } .pg-m { min-width: 0; color: var(--texto-2); } .pg-m small { display: block; }

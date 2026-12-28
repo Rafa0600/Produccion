@@ -144,3 +144,37 @@ export async function verTizadas(alCambiar) {
     },
   });
 }
+
+// 💵 Ver pagos: todos los pagos hechos a un taller, con su fecha, del más nuevo al más viejo y separados por mes.
+const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+export function verPagos(t, { editar, alCambiar } = {}) {
+  let pagos = [], cambio = false;
+  abrirModal({
+    titulo: `💵 Pagos a ${t.nombre}`, ancho: true, sinOk: true, textoCancelar: 'Cerrar',
+    cuerpo: '<div data-pg><p class="muted">Cargando…</p></div>',
+    alCerrar: () => { if (cambio) alCambiar?.(); },
+    alAbrir: (el) => {
+      const box = el.querySelector('[data-pg]');
+      const cargar = async () => {
+        try {
+          const r = await api('/movimientos', { query: { taller_id: t.id, tipo: 'pago' } });
+          pagos = r.movimientos;
+          const meses = new Map();
+          for (const p of pagos) { const k = p.fecha.slice(0, 7); if (!meses.has(k)) meses.set(k, []); meses.get(k).push(p); }
+          box.innerHTML = !pagos.length ? '<div class="vacio">Todavía no hay pagos a este taller.</div>' : `
+            <div class="pg-tot"><span>${numero(pagos.length)} ${pagos.length === 1 ? 'pago' : 'pagos'} en total</span><b>${pesos(r.totales.pagos)}</b></div>
+            ${[...meses].map(([k, l]) => `<div class="rcb-taller"><div class="rcb-tcab"><b>${MES[+k.slice(5) - 1]} ${k.slice(0, 4)}</b><span>${pesos(l.reduce((s, p) => s + p.importe, 0))}</span></div>
+              ${l.map((p) => `<${editar ? 'button type="button"' : 'div'} class="pg-fila" data-pago="${p.id}"><span class="pg-f">${fechaAR(p.fecha)}</span>
+                <span class="pg-m">${esc(p.medio_pago || '')}${p.observaciones ? `<small>${esc(p.observaciones)}</small>` : ''}</span><b>${pesos(p.importe)}</b></${editar ? 'button' : 'div'}>`).join('')}</div>`).join('')}
+            ${editar ? '<p class="muted chico">Tocá un pago para corregirlo.</p>' : ''}`;
+        } catch (e) { box.innerHTML = `<p class="error-form">${esc(e.message)}</p>`; }
+      };
+      box.addEventListener('click', async (e) => {
+        const b = editar && e.target.closest('[data-pago]'); if (!b) return;
+        const p = pagos.find((x) => x.id === +b.dataset.pago);
+        if (p && await editar(p)) { cambio = true; cargar(); }
+      });
+      cargar();
+    },
+  });
+}
