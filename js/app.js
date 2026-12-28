@@ -4,6 +4,7 @@ import { icono, aviso, confirmar } from './ui.js';
 import { S, puede, cargarConfig, acciones } from './nucleo.js';
 import { formClave } from './formularios.js';
 import * as V from './vistas.js';
+import { vRemitos } from './remitos.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -15,6 +16,7 @@ const MENU = [
   { grupo: 'Cargar' },
   { ruta: 'recepciones', texto: 'Recibir prendas', icono: 'recepcion' },
   { ruta: 'pagos', texto: 'Pagos', icono: 'pago' },
+  { ruta: 'remitos', texto: 'Remitos', icono: 'imprimir' },
   { grupo: 'Más' },
   { ruta: 'cuenta', texto: 'Cuánto le debo a cada taller', icono: 'cuenta' },
   { ruta: 'articulos', texto: 'Artículos (modelos)', icono: 'articulo' },
@@ -170,6 +172,7 @@ function navegar() {
     case 'recepciones': return V.vRecepciones();
     case 'cuenta': return id ? (location.hash = `#/talleres/${id}/cuenta`) : V.vCuentas();
     case 'pagos': return V.vPagos();
+    case 'remitos': return vRemitos();
     case 'resumen': return V.vResumen();
     case 'usuarios': return puede('admin') ? V.vUsuarios() : (location.hash = '#/panel');
     case 'config': return puede('admin') ? V.vConfig() : (location.hash = '#/panel');

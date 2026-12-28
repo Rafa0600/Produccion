@@ -147,28 +147,51 @@ export async function verTizadas(alCambiar) {
 
 // 💵 Ver pagos: todos los pagos hechos a un taller, con su fecha, del más nuevo al más viejo y separados por mes.
 const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const mesesAtras = (n) => { const [y, m, d] = hoyISO().split('-').map(Number); const f = new Date(Date.UTC(y, m - 1 - n, 1)); const ult = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate(); f.setUTCDate(Math.min(d, ult)); return f.toISOString().slice(0, 10); };
+const PERIODOS = [
+  ['3', 'Últimos 3 meses', () => mesesAtras(3)],
+  ['6', 'Últimos 6 meses', () => mesesAtras(6)],
+  ['12', 'Último año', () => mesesAtras(12)],
+  ['anio', 'Este año', () => hoyISO().slice(0, 4) + '-01-01'],
+  ['todo', 'Todos', () => ''],
+];
 export function verPagos(t, { editar, alCambiar } = {}) {
-  let pagos = [], cambio = false;
+  let pagos = [], cambio = false, per = '3', desde = mesesAtras(3), hasta = '', turno = 0;
   abrirModal({
     titulo: `💵 Pagos a ${t.nombre}`, ancho: true, sinOk: true, textoCancelar: 'Cerrar',
-    cuerpo: '<div data-pg><p class="muted">Cargando…</p></div>',
+    cuerpo: `<div class="pg-cab"><b data-per></b><button type="button" class="btn btn-chico" data-mas aria-expanded="false">Ver más pagos ▾</button></div>
+      <div class="pg-mas" data-opc hidden>
+        <div class="chips">${PERIODOS.map(([k, x]) => `<button type="button" class="chip" data-p="${k}">${x}</button>`).join('')}</div>
+        <div class="fila-campos"><div class="campo"><label>Desde</label><input type="date" name="desde" max="${hoyISO()}"></div>
+          <div class="campo"><label>Hasta</label><input type="date" name="hasta"></div></div></div>
+      <div data-pg><p class="muted">Cargando…</p></div>`,
     alCerrar: () => { if (cambio) alCambiar?.(); },
     alAbrir: (el) => {
       const box = el.querySelector('[data-pg]');
+      const f = el.querySelector('form'), opc = el.querySelector('[data-opc]'), mas = el.querySelector('[data-mas]');
       const cargar = async () => {
+        const yo = ++turno;
+        f.desde.value = desde; f.hasta.value = hasta;
+        el.querySelectorAll('[data-p]').forEach((b) => b.classList.toggle('activo', b.dataset.p === per));
+        el.querySelector('[data-per]').textContent = PERIODOS.find((x) => x[0] === per)?.[1]
+          || [desde && `desde ${fechaAR(desde)}`, hasta && `hasta ${fechaAR(hasta)}`].filter(Boolean).join(' ').replace(/^./, (x) => x.toUpperCase());
         try {
-          const r = await api('/movimientos', { query: { taller_id: t.id, tipo: 'pago' } });
+          const r = await api('/movimientos', { query: { taller_id: t.id, tipo: 'pago', desde, hasta } });
+          if (yo !== turno) return;
           pagos = r.movimientos;
           const meses = new Map();
           for (const p of pagos) { const k = p.fecha.slice(0, 7); if (!meses.has(k)) meses.set(k, []); meses.get(k).push(p); }
-          box.innerHTML = !pagos.length ? '<div class="vacio">Todavía no hay pagos a este taller.</div>' : `
-            <div class="pg-tot"><span>${numero(pagos.length)} ${pagos.length === 1 ? 'pago' : 'pagos'} en total</span><b>${pesos(r.totales.pagos)}</b></div>
+          box.innerHTML = !pagos.length ? '<div class="vacio">No hay pagos en ese período. Tocá “Ver más pagos” para buscar más atrás.</div>' : `
+            <div class="pg-tot"><span>${numero(pagos.length)} ${pagos.length === 1 ? 'pago' : 'pagos'}</span><b>${pesos(r.totales.pagos)}</b></div>
             ${[...meses].map(([k, l]) => `<div class="rcb-taller"><div class="rcb-tcab"><b>${MES[+k.slice(5) - 1]} ${k.slice(0, 4)}</b><span>${pesos(l.reduce((s, p) => s + p.importe, 0))}</span></div>
               ${l.map((p) => `<${editar ? 'button type="button"' : 'div'} class="pg-fila" data-pago="${p.id}"><span class="pg-f">${fechaAR(p.fecha)}</span>
                 <span class="pg-m">${esc(p.medio_pago || '')}${p.observaciones ? `<small>${esc(p.observaciones)}</small>` : ''}</span><b>${pesos(p.importe)}</b></${editar ? 'button' : 'div'}>`).join('')}</div>`).join('')}
             ${editar ? '<p class="muted chico">Tocá un pago para corregirlo.</p>' : ''}`;
         } catch (e) { box.innerHTML = `<p class="error-form">${esc(e.message)}</p>`; }
       };
+      mas.addEventListener('click', () => { opc.hidden = !opc.hidden; mas.textContent = opc.hidden ? 'Ver más pagos ▾' : 'Cerrar ▴'; mas.setAttribute('aria-expanded', String(!opc.hidden)); });
+      opc.addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; desde = PERIODOS.find((x) => x[0] === per)[2](); hasta = ''; cargar(); });
+      opc.addEventListener('change', () => { desde = f.desde.value; hasta = f.hasta.value; if (desde && hasta && desde > hasta) [desde, hasta] = [hasta, desde]; per = desde || hasta ? '' : 'todo'; cargar(); });
       box.addEventListener('click', async (e) => {
         const b = editar && e.target.closest('[data-pago]'); if (!b) return;
         const p = pagos.find((x) => x.id === +b.dataset.pago);

@@ -29,6 +29,7 @@ export async function vPanel() {
     <a class="boton-grande cortes" href="#/cortes"><span class="bg-ico">✂️</span><span class="bg-txt"><b>Cortes</b><small data-k="cortes">&nbsp;</small></span><span class="bg-flecha">›</span></a>
     <a class="boton-grande talleres" href="#/talleres"><span class="bg-ico">🏭</span><span class="bg-txt"><b>Talleres</b><small data-k="talleres">&nbsp;</small></span><span class="bg-flecha">›</span></a>
     <button type="button" class="boton-grande recibidos" data-recibidos><span class="bg-ico">📥</span><span class="bg-txt"><b>Cortes recibidos</b><small>Lo que trajeron, de qué fecha a qué fecha → WhatsApp</small></span><span class="bg-flecha">›</span></button>
+    <a class="boton-grande remitos" href="#/remitos"><span class="bg-ico">🧾</span><span class="bg-txt"><b>Remitos</b><small>Hacer un remito, ver los anteriores e imprimir</small></span><span class="bg-flecha">›</span></a>
     <a class="boton-grande resumen" href="#/resumen"><span class="bg-ico">📊</span><span class="bg-txt"><b>Resumen y estadísticas</b><small>Totales, cada taller y gráficos</small></span><span class="bg-flecha">›</span></a>
     ${puede('operador') ? `<div class="inicio-chicos"><a href="#/recepciones" class="btn">📦 Recibir prendas</a><a href="#/pagos" class="btn">💵 Pagos</a></div>` : ''}
     <a class="inicio-ayuda" href="#/ayuda">${icono('ayuda')} ¿Cómo funciona?</a>
