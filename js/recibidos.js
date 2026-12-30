@@ -1,6 +1,8 @@
 // 📥 Cortes recibidos: todo lo que trajeron los talleres entre dos fechas, con el detalle para mandar por WhatsApp.
 import { api, esc, pesos, numero, fechaAR, hoyISO, nCorte } from './util.js';
 import { abrirModal, aviso, confirmar } from './ui.js';
+import { puede } from './nucleo.js';
+import { formCorte } from './formularios.js';
 
 const diaMenos = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 const lunes = (iso) => { const d = new Date(iso + 'T12:00:00Z'); return diaMenos(iso, (d.getUTCDay() + 6) % 7); };
@@ -101,6 +103,40 @@ export function abrirRecibidos() {
 export const esReciente = (t) => !t.fecha || Date.parse(hoyISO()) - Date.parse(t.fecha) <= 92 * 864e5;
 
 // 📐 Tizadas sin ingresar: números que tienen tizada en Z:\Moldes Audaces\Tizadas pero no están en la app ni en el Excel.
+const lindo = (t) => (t === t.toUpperCase() ? t.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t);
+const nombresDe = (t) => t.archivos.map((a) => lindo(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), '').replace(/\s+/g, ' ').trim())).filter(Boolean);
+// La tizada tiene más de una prenda ("Biker Liso y Short Con Bolsillo"): ¿todo a un taller o una parte a cada uno?
+function enteroOPartes(t, prendas) {
+  return new Promise((resolver) => {
+    const m = abrirModal({
+      titulo: `Asignar el ${t.numero}`, sinOk: true,
+      cuerpo: `<p style="margin-top:0">Tiene <b>${prendas.map(esc).join('</b> y <b>')}</b>. ¿Cómo lo asignás?</p>
+        <div class="rm-opc"><button type="button" class="btn btn-primario" data-r="entero">Todo a un taller</button>
+        <button type="button" class="btn" data-r="partes">✂️ En partes (A, B…)</button></div>`,
+      alAbrir: (el) => el.addEventListener('click', (e) => { const r = e.target.closest('[data-r]')?.dataset.r; if (r) { resolver(r); m.cerrar(); } }),
+      alCerrar: () => resolver(null),
+    });
+  });
+}
+// Asignar un corte que está solo en tizadas. Devuelve true si se asignó algo.
+async function asignarTizada(t) {
+  const nombre = nombresDe(t).join(' + ');
+  const prendas = nombre.split(/\s+y\s+|\s*\+\s*/i).filter((x) => x.length > 2);
+  let partes = [{ parte: '', articulo: nombre }];
+  if (prendas.length > 1) {
+    const r = await enteroOPartes(t, prendas); if (!r) return false;
+    if (r === 'partes') partes = prendas.slice(0, 12).map((articulo, i) => ({ parte: String.fromCharCode(65 + i), articulo: lindo(articulo) }));
+  }
+  let hechos = 0;
+  for (const [i, p] of partes.entries()) {
+    const c = await formCorte(null, { ...p, numero: t.numero, previo: true,
+      arriba: `<div class="aviso-form">📐 De la tizada: <b>${t.numero}${p.parte ? '-' + p.parte : ''}</b>${partes.length > 1 ? ` · ${i + 1} de ${partes.length}` : ''}<br><span class="chico">Cuando se corte y entre al Excel, la cantidad se completa sola.</span></div>` });
+    if (!c) break;
+    hechos++;
+  }
+  return hechos > 0;
+}
+
 export async function verTizadas(alCambiar) {
   let verOc = false, d;
   const dias = (iso) => { if (!iso) return ''; const n = Math.round((Date.parse(hoyISO()) - Date.parse(iso)) / 864e5); return n <= 0 ? 'hoy' : n === 1 ? 'hace 1 día' : `hace ${n} días`; };
@@ -114,21 +150,26 @@ export async function verTizadas(alCambiar) {
         const todos = d.faltantes.filter((t) => (verOc ? t.oculto : !t.oculto));
         const l = todos.filter((t) => verOc || esReciente(t));
         const viejas = verOc ? [] : todos.filter((t) => !esReciente(t));
-        box.innerHTML = `<p class="muted chico" style="margin-top:0">Números que tienen tizada en la carpeta <b>Moldes Audaces\\Tizadas</b> pero todavía no están ni en la app ni en el Excel. Se actualiza solo a las 10, 13 y 19 h.</p>
+        box.innerHTML = `<p class="muted chico" style="margin-top:0">Números que tienen tizada en la carpeta <b>Moldes Audaces\\Tizadas</b> pero todavía no están ni en la app ni en el Excel. Tocá <b>Asignar</b> para dárselo a un taller aunque no esté cortado. Se actualiza solo a las 10, 13 y 19 h.</p>
           ${oc || verOc ? `<button type="button" class="btn-link" data-voc>${verOc ? '‹ Volver' : `🙈 Ver ocultos (${oc})`}</button>` : ''}
           ${!l.length ? `<div class="vacio">${verOc ? 'No hay ocultos.' : '✓ No falta ingresar ninguno.'}</div>` : `<div class="tz-lista">${l.map((t) => `<div class="tz-fila">
             <span class="cc-num">${t.numero}</span>
             <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)} · ${dias(t.fecha)}` : ''}</small></span>
-            <span class="tz-bts"><button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">${t.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
+            <span class="tz-bts">${puede('operador') ? `<button type="button" class="btn btn-chico btn-primario" data-asig="${t.numero}">Asignar</button>` : ''}<button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">${t.oculto ? '👁 Mostrar' : '🙈 Ocultar'}</button>
             <button type="button" class="btn btn-chico btn-borrar" data-del="${t.numero}">🗑 Eliminar</button></span></div>`).join('')}</div>`}
           ${viejas.length ? `<details class="tz-viejas"><summary>Tizadas viejas, de hace más de 3 meses (${viejas.length})</summary><div class="tz-lista">${viejas.map((t) => `<div class="tz-fila">
             <span class="cc-num">${t.numero}</span>
             <span class="tz-txt">${t.archivos.map((a) => `<span>${esc(a.replace(new RegExp('^' + t.numero + '\\s*-?\\s*'), ''))}</span>`).join('')}<small>${t.fecha ? `tizada del ${fechaAR(t.fecha)}` : ''}</small></span>
-            <span class="tz-bts"><button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">🙈 Ocultar</button>
+            <span class="tz-bts">${puede('operador') ? `<button type="button" class="btn btn-chico btn-primario" data-asig="${t.numero}">Asignar</button>` : ''}<button type="button" class="btn btn-chico btn-secundario" data-oc="${t.numero}">🙈 Ocultar</button>
             <button type="button" class="btn btn-chico btn-borrar" data-del="${t.numero}">🗑 Eliminar</button></span></div>`).join('')}</div></details>` : ''}`;
       };
       box.addEventListener('click', async (e) => {
         if (e.target.closest('[data-voc]')) { verOc = !verOc; pintar(); return; }
+        const as = e.target.closest('[data-asig]');
+        if (as) {
+          if (await asignarTizada(d.faltantes.find((x) => x.numero === +as.dataset.asig))) { try { d = await api('/tizadas/faltantes'); pintar(); } catch (er) { aviso(er.message, 'error'); } alCambiar?.(); }
+          return;
+        }
         const del = e.target.closest('[data-del]');
         if (del) {
           const n = +del.dataset.del;

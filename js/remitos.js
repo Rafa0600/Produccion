@@ -96,7 +96,7 @@ function elegirTaller() {
 }
 
 // Un corte → un renglón: código "C 460-A", prenda y cantidad (si ya trajo una parte, lo que le falta traer).
-const renglon = (c) => ({ corte_id: c.id, codigo: `C ${nCorte(c.numero, c.parte)}`, descripcion: c.articulo_nombre, cantidad: c.recibido > 0 && c.pendiente > 0 ? c.pendiente : c.cantidad });
+const renglon = (c) => ({ corte_id: c.id, codigo: `C ${nCorte(c.numero, c.parte)}`, descripcion: c.articulo_nombre, cantidad: c.sin_cantidad ? 0 : c.recibido > 0 && c.pendiente > 0 ? c.pendiente : c.cantidad });
 
 function pedirDatos(d) {
   const x = d.destinatario;
@@ -179,7 +179,7 @@ async function editarRemito(tallerId, r = null) {
 function elegirCortes(d, puestos) {
   const marcados = new Set();
   const libres = d.cortes.filter((c) => !puestos.includes(c.id));
-  const grupos = [['Se los lleva hoy', (c) => c.fecha_envio === d.hoy], ['En el taller', (c) => c.fecha_envio !== d.hoy && c.estado === 'pendiente'], ['Ya entregados', (c) => c.fecha_envio !== d.hoy && c.estado !== 'pendiente']];
+  const grupos = [['Se los lleva hoy', (c) => c.fecha_envio === d.hoy], ['En el taller', (c) => c.fecha_envio !== d.hoy && c.estado === 'pendiente'], ['Asignados, todavía no se los llevó', (c) => c.estado === 'asignado'], ['Ya entregados', (c) => c.fecha_envio !== d.hoy && c.estado === 'finalizado']];
   return new Promise((resolver) => {
     abrirModal({
       titulo: `¿Qué cortes van? · ${d.taller.nombre}`, ancho: true, textoOk: 'Agregar',
@@ -190,9 +190,9 @@ function elegirCortes(d, puestos) {
           const ps = norm(el.querySelector('[data-b]').value).split(/\s+/).filter(Boolean);
           const l = libres.filter((c) => { const x = norm(`${nCorte(c.numero, c.parte)} ${c.articulo_nombre}`); return ps.every((p) => x.includes(p)); });
           box.innerHTML = grupos.map(([n, f], g) => {
-            const todos = l.filter(f), ver = g === 2 && !ps.length ? todos.slice(0, 10) : todos.slice(0, 100);
+            const todos = l.filter(f), ver = g === 3 && !ps.length ? todos.slice(0, 10) : todos.slice(0, 100);
             return !ver.length ? '' : `<div class="rm-grupo">${n}</div>${ver.map((c) => `<label class="rm-corte"><input type="checkbox" value="${c.id}" ${marcados.has(c.id) ? 'checked' : ''}><b>${esc(nCorte(c.numero, c.parte))}</b>
-              <span>${esc(c.articulo_nombre)}${c.remito ? `<small>ya está en el remito ${esc(c.remito)}</small>` : ''}</span><i>${numero(renglon(c).cantidad)} u</i></label>`).join('')}${todos.length > ver.length ? '<p class="muted chico">Buscá por número para ver los más viejos.</p>' : ''}`;
+              <span>${esc(c.articulo_nombre)}${c.remito ? `<small>ya está en el remito ${esc(c.remito)}</small>` : ''}</span><i>${c.sin_cantidad ? 'a confirmar' : `${numero(renglon(c).cantidad)} u`}</i></label>`).join('')}${todos.length > ver.length ? '<p class="muted chico">Buscá por número para ver los más viejos.</p>' : ''}`;
           }).join('') || '<div class="vacio">No hay cortes para agregar.</div>';
           ok.textContent = marcados.size ? `Agregar ${marcados.size}` : 'Agregar';
         };

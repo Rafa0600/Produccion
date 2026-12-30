@@ -1,8 +1,8 @@
 // Lista de cortes con círculo de color: rojo = en el local, amarillo = en el taller, verde = ya entregado.
 // Tocar despliega el detalle (sin salir de la página); tocar de nuevo lo cierra.
 // Mantener apretado abre el PDF del corte (link de Drive).
-import { api, esc, pesos, numero, fechaAR, nCorte } from './util.js';
-import { aviso, icono, abrirModal } from './ui.js';
+import { api, esc, pesos, numero, fechaAR, nCorte, hoyISO, conPuntos, leerEntero } from './util.js';
+import { aviso, icono, abrirModal, confirmar } from './ui.js';
 import { puede } from './nucleo.js';
 import { formCorte, formRecepcion } from './formularios.js';
 import { elegirArticulos, dividirCorte } from './partes.js';
@@ -49,8 +49,47 @@ export async function accionDividir(c) {
   } catch (e) { aviso(e.message, 'error'); return false; }
 }
 
-export const COLOR = { local: 'rojo', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
-export const TEXTO_ESTADO = { local: 'Sin asignar', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
+// Asignado = ya tiene taller pero todavía no se lo llevaron (previo 1: falta cortar · 2: ya cortado).
+export const textoAsignado = (c) => (c.previo === 2 ? '✂️ Cortado · falta llevarlo' : '📐 Falta cortar');
+export const cantidadTxt = (c) => (c.sin_cantidad ? 'cantidad a confirmar' : `${numero(c.cantidad)} prendas`);
+
+// 🚚 Se lo llevó: fecha + cantidad real. Si el Excel trae varios artículos, se tildan los que se lleva y suma solo.
+export function seLoLlevo(c) {
+  return new Promise((resolver) => abrirModal({
+    titulo: `🚚 ${c.taller_nombre} se lleva el ${nCorte(c.numero, c.parte)}`, textoOk: 'Listo, se lo llevó',
+    cuerpo: `<p style="margin-top:0"><b>${esc(c.articulo_nombre)}</b></p>
+      <div class="campo"><label>¿Qué día?</label><input type="date" name="fecha" required value="${hoyISO()}" max="${hoyISO()}"></div>
+      <div data-arts></div>
+      <div class="campo"><label>Cantidad de prendas</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${c.sin_cantidad ? '' : conPuntos(c.cantidad)}" placeholder="Ej: 1.500"></div>`,
+    alAbrir: async (el) => {
+      if (!c.sin_cantidad) return;
+      try {
+        const d = await api(`/cortes/${c.id}/talles`);
+        const m = new Map(); for (const f of d.filas) m.set(f.articulo, (m.get(f.articulo) || 0) + f.u);
+        if (!m.size) return;
+        const box = el.querySelector('[data-arts]'), cant = el.querySelector('[name=cantidad]');
+        box.innerHTML = `<div class="campo"><label>Según el Excel, ¿qué se lleva?</label>${[...m].map(([a, u]) => `<label class="check"><input type="checkbox" data-u="${u}" ${m.size === 1 ? 'checked' : ''}> ${esc(a)} · <b>${numero(u)}</b></label>`).join('')}</div>`;
+        const sumar = () => { const s = [...box.querySelectorAll(':checked')].reduce((t, x) => t + Number(x.dataset.u), 0); cant.value = s ? conPuntos(s) : ''; };
+        box.addEventListener('change', sumar); if (!cant.value) sumar();
+      } catch { /* sin Excel todavía: se escribe a mano */ }
+    },
+    alEnviar: async (f) => {
+      const cantidad = leerEntero(f.cantidad.value);
+      if (!(cantidad > 0)) throw new Error('Escribí cuántas prendas se lleva.');
+      await api(`/cortes/${c.id}/llevado`, { method: 'POST', body: { fecha: f.fecha.value, cantidad } });
+      aviso(`El ${nCorte(c.numero, c.parte)} ya está en lo de ${c.taller_nombre}.`, 'ok'); resolver(true);
+    },
+    alCerrar: () => resolver(false),
+  }));
+}
+// ↩️ Quitar la asignación (vuelve a Tizadas / Cortes a asignar).
+export async function quitarAsignacion(c) {
+  if (!(await confirmar({ titulo: `Quitar la asignación del ${nCorte(c.numero, c.parte)}`, mensaje: `Sale de lo de ${esc(c.taller_nombre)} y vuelve a la lista para asignarlo de nuevo.`, textoOk: 'Quitar' }))) return false;
+  try { await api(`/cortes/${c.id}/desasignar`, { method: 'POST', body: {} }); aviso('Listo, quedó sin asignar.', 'ok'); return true; } catch (e) { aviso(e.message, 'error'); return false; }
+}
+
+export const COLOR = { local: 'rojo', asignado: 'azul', pendiente: 'amarillo', finalizado: 'verde', anulado: 'gris' };
+export const TEXTO_ESTADO = { local: 'Sin asignar', asignado: 'Asignado', pendiente: 'En el taller', finalizado: 'Entregado', anulado: 'Anulado' };
 // Días desde una fecha YYYY-MM-DD hasta hoy (hora Argentina): "hoy", "1 día", "8 días".
 export function hace(iso) {
   const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
@@ -61,7 +100,7 @@ export const punto = (estado) => `<span class="punto ${COLOR[estado] || 'gris'}"
 
 /** Leyenda de los colores, para poner arriba de la lista. */
 export const leyendaColores = () => `<div class="leyenda-colores">
-  <span>${punto('local')} Sin asignar</span><span>${punto('pendiente')} En el taller</span><span>${punto('finalizado')} Entregado</span></div>`;
+  <span>${punto('local')} Sin asignar</span><span>${punto('asignado')} Asignado</span><span>${punto('pendiente')} En el taller</span><span>${punto('finalizado')} Entregado</span></div>`;
 
 // PDF del corte: el link pegado a mano, o el de la carpeta "PDF de Remitos" (por número, sin la letra),
 // y si todavía no está en el índice, la búsqueda de ese número en Drive.
@@ -124,14 +163,14 @@ function detalle(c) {
   const fila = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   const dias = c.fecha_envio ? Math.round((Date.now() - new Date(c.fecha_envio + 'T12:00:00')) / 864e5) : null;
   return `<dl class="det-grid">
-      ${fila('Estado', `${punto(c.estado)} ${TEXTO_ESTADO[c.estado]}`)}
+      ${fila('Estado', `${punto(c.estado)} ${c.estado === 'asignado' ? textoAsignado(c) : TEXTO_ESTADO[c.estado]}`)}
       ${fila('Taller', c.en_local ? '<span class="muted">Sin asignar todavía</span>' : `<a href="#/talleres/${c.taller_id}">${esc(c.taller_nombre)}</a>`)}
       ${fila('Modelo', esc(c.articulo_nombre))}
-      ${fila('Cantidad', `${numero(c.cantidad)} prendas`)}
+      ${fila('Cantidad', cantidadTxt(c))}
       ${fila('Precio x unidad', pesos(c.precio_unitario))}
-      ${fila('Total', `<b>${pesos(c.total)}</b>`)}
-      ${c.en_local ? '' : fila('Lo llevaron el', c.fecha_envio ? `${fechaAR(c.fecha_envio)}${c.estado === 'pendiente' && dias !== null ? ` <span class="muted">(hace ${dias} ${dias === 1 ? 'día' : 'días'})</span>` : ''}` : '<span class="muted">sin fecha</span>')}
-      ${c.en_local ? '' : fila('Ya trajo', `${numero(c.recibido)} de ${numero(c.cantidad)}${c.pendiente ? ` · <b>faltan ${numero(c.pendiente)}</b>` : ''}`)}
+      ${c.sin_cantidad ? '' : fila('Total', `<b>${pesos(c.total)}</b>`)}
+      ${c.en_local || c.estado === 'asignado' ? '' : fila('Lo llevaron el', c.fecha_envio ? `${fechaAR(c.fecha_envio)}${c.estado === 'pendiente' && dias !== null ? ` <span class="muted">(hace ${dias} ${dias === 1 ? 'día' : 'días'})</span>` : ''}` : '<span class="muted">sin fecha</span>')}
+      ${c.en_local || c.estado === 'asignado' ? '' : fila('Ya trajo', `${numero(c.recibido)} de ${numero(c.cantidad)}${c.pendiente ? ` · <b>faltan ${numero(c.pendiente)}</b>` : ''}`)}
       ${c.ultima_recepcion ? fila('Última entrega', fechaAR(c.ultima_recepcion)) : ''}
 
     </dl>
@@ -139,11 +178,13 @@ function detalle(c) {
     <div class="tt-box" data-talles><p class="muted chico">Cargando colores y talles…</p></div>
     <div class="det-acc">
       ${puede('operador') && c.estado === 'pendiente' ? `<button class="btn btn-ok" data-b="recibir">${icono('recepcion')} Recibir prendas</button>` : ''}
+      ${puede('operador') && c.estado === 'asignado' ? '<button class="btn btn-ok" data-b="llevado">🚚 Se lo llevó</button>' : ''}
       ${puede('operador') && c.estado === 'local' ? `<button class="btn btn-primario" data-b="editar">🚚 Llevar a un taller</button>` : ''}
       <a class="btn" href="${esc(urlPdf(c))}" target="_blank" rel="noopener noreferrer">📄 ${tienePdf(c) ? 'Ver PDF' : 'Buscar PDF en Drive'}</a>
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="editar">${icono('editar')} Editar</button>` : ''}
       ${puede('operador') && c.estado !== 'anulado' ? `<button class="btn" data-b="dividir">${c.recibido >= c.cantidad ? '➕ Agregar parte' : '✂️ Dividir'}</button>` : ''}
       ${puede('operador') ? `<button class="btn" data-b="nota">📝 ${c.observaciones ? 'Cambiar nota' : 'Nota'}</button>` : ''}
+      ${puede('operador') && c.estado === 'asignado' ? '<button class="btn" data-b="desasignar">↩️ Quitar asignación</button>' : ''}
       <button class="btn" data-b="historial">🕘 Historial de cambios</button>
       <a class="btn" href="#/cortes/${c.id}">Ver todo</a>
     </div>`;
@@ -155,13 +196,13 @@ function detalle(c) {
 export function montarCortesColor(cont, cortes, op = {}) {
   const estilo = op.estilo || 'renglon';
   if (!cortes.length) { cont.innerHTML = `<div class="vacio">${op.vacio || 'No hay cortes para mostrar.'}</div>`; return; }
-  const estadoTxt = (c) => `${TEXTO_ESTADO[c.estado]}${c.estado === 'pendiente' && c.fecha_envio ? ` <span class="cc-dias">${hace(c.fecha_envio) === 'hoy' ? 'desde hoy' : 'hace ' + hace(c.fecha_envio)}</span>` : ''}${c.estado === 'pendiente' && c.recibido ? ` · faltan ${numero(c.pendiente)}` : ''}`;
+  const estadoTxt = (c) => c.estado === 'asignado' ? textoAsignado(c) : `${TEXTO_ESTADO[c.estado]}${c.estado === 'pendiente' && c.fecha_envio ? ` <span class="cc-dias">${hace(c.fecha_envio) === 'hoy' ? 'desde hoy' : 'hace ' + hace(c.fecha_envio)}</span>` : ''}${c.estado === 'pendiente' && c.recibido ? ` · faltan ${numero(c.pendiente)}` : ''}`;
   cont.innerHTML = `<div class="cc-lista ${estilo === 'tarjeta' ? 'tarj' : 'renglon'}">${cortes.map((c, i) => estilo === 'tarjeta' ? `
     <div class="cc-item ${COLOR[c.estado]}" data-i="${i}">
       <button type="button" class="cc-cab">
         <span class="cc-num">${nCorte(c.numero, c.parte)}</span>
         <span class="cc-medio"><span class="cc-art">${esc(c.articulo_nombre)}</span>
-          <span class="cc-nums">${numero(c.cantidad)} u. × ${pesos(c.precio_unitario)} = <b>${pesos(c.total)}</b></span>
+          <span class="cc-nums">${c.sin_cantidad ? `Cantidad a confirmar${c.precio_unitario ? ` · ${pesos(c.precio_unitario)} c/u` : ''}` : `${numero(c.cantidad)} u. × ${pesos(c.precio_unitario)} = <b>${pesos(c.total)}</b>`}</span>
           <span class="cc-estado">${punto(c.estado)} ${estadoTxt(c)}</span>${notaChica(c)}</span>
         <span class="cc-chev">›</span>
       </button>
@@ -207,6 +248,8 @@ export function montarCortesColor(cont, cortes, op = {}) {
     const b = e.target.closest('[data-b]')?.dataset.b;
     if (b === 'recibir') { if (await formRecepcion(c)) op.alCambiar?.(); return; }
     if (b === 'dividir') { if (await accionDividir(c)) op.alCambiar?.(); return; }
+    if (b === 'llevado') { if (await seLoLlevo(c)) op.alCambiar?.(); return; }
+    if (b === 'desasignar') { if (await quitarAsignacion(c)) op.alCambiar?.(); return; }
     if (b === 'nota') { if (await editarNota(c)) op.alCambiar?.(); return; }
     if (b === 'historial') { verHistorial(c); return; }
     if (b === 'editar') { if (await formCorte(c)) op.alCambiar?.(); return; }

@@ -783,3 +783,10 @@ button.pg-fila { cursor: pointer; } button.pg-fila:hover { background: #f8fafc; 
   .rm-item { flex-direction: column; align-items: stretch; } .rm-bts .btn { flex: 1; justify-content: center; } .rm-bts [data-a=mas] { flex: 0 0 48px; }
   .rm-fila { grid-template-columns: 1fr 1fr 28px; padding-bottom: 8px; border-bottom: 1px solid #f1f5f9; } .rm-fila [data-c=descripcion] { grid-column: 1 / -1; grid-row: 1; }
 }
+
+/* 📐 Asignado desde la tizada (todavía no se lo llevaron) */
+.punto.azul { background: #6366f1; } .cc-item.azul { border-left-color: #6366f1; } .cc-item.azul .cc-num { background: #e0e7ff; color: #3730a3; }
+.cc-lista.tarj .cc-item.azul { background: #f1f3ff; border-color: #c7d2fe; border-left-color: #6366f1; }
+.etq-asignado { background: #e0e7ff; color: #3730a3; }
+.seg-estado.tres { grid-template-columns: 1fr 1fr 1fr; } .kpis[hidden] { display: none; }
+@media (max-width: 640px) { .seg-estado.tres { grid-template-columns: 1fr; } }

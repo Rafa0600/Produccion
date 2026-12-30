@@ -135,14 +135,16 @@ export function dividirCorte(c, filas, usadas = []) {
   };
   const porGrupo = (m) => {
     const ps = GR[m].g.slice(0, 1 + libres.length).map((x, i) => ({ parte: letra(i), articulo: GR[m].nombre(x), cantidad: x.u, articulos_excel: [...x.arts] }));
-    const dif = c.cantidad - ps.reduce((s, p) => s + p.cantidad, 0);   // si el Excel no da justo, la diferencia va a la primera
+    const dif = sinCant ? 0 : c.cantidad - ps.reduce((s, p) => s + p.cantidad, 0);   // si el Excel no da justo, la diferencia va a la primera
     if (ps.length) ps[0].cantidad = Math.max(1, ps[0].cantidad + dif);
     return ps;
   };
   const porArticulo = () => porGrupo('art');
   // Corte ya entregado: se le SUMA una parte nueva (la original queda como está).
   const entregado = c.recibido >= c.cantidad;
+  const sinCant = !!c.sin_cantidad;   // asignado desde la tizada: todavía no se sabe la cantidad
   const porCantidad = () => {
+    if (sinCant) return [0, 1].map((i) => ({ parte: letra(i), articulo: c.articulo_nombre.split(/\s+y\s+/i)[i] || c.articulo_nombre, cantidad: 0, articulos_excel: [] }));
     if (entregado) return [{ parte: letra(0), articulo: c.articulo_nombre, cantidad: c.cantidad, articulos_excel: [] },
       { parte: letra(1), articulo: c.articulo_nombre, cantidad: 0, articulos_excel: [] }];
     const ya = c.recibido > 0 && c.recibido < c.cantidad ? c.recibido : Math.ceil(c.cantidad / 2);
@@ -165,7 +167,7 @@ export function dividirCorte(c, filas, usadas = []) {
       textoOk: entregado ? 'Agregar' : 'Dividir',
       cuerpo: `<div class="dv">
         ${entregado ? `<p class="dv-aviso">Este corte ya está entregado: queda igual y se agrega <b>${c.numero}-${letra(1)}</b> en el mismo taller. Escribí cuántas prendas lleva la parte nueva.</p>` : ''}
-        <p class="muted" style="margin-top:0">Tiene <b>${numero(c.cantidad)} u</b>${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller y con la misma fecha. Podés cambiar artículo, cantidad y precio de cada parte (después también con ✏️ Editar).</p>
+        <p class="muted" style="margin-top:0">${sinCant ? 'Todavía no se cortó: podés dejar las cantidades vacías' : `Tiene <b>${numero(c.cantidad)} u</b>`}${c.recibido ? ` y ya trajo <b>${numero(c.recibido)}</b> (se reparte en orden: primero llena la ${c.numero}-${primera}, lo que sobra pasa a la siguiente)` : ''}. Las partes nuevas quedan en el mismo taller y con la misma fecha. Podés cambiar artículo, cantidad y precio de cada parte (después también con ✏️ Editar).</p>
         <div class="ap-modo dv-modos">
           <button type="button" data-dv="art"><span>👕</span><b>Por artículo</b><small>${info('art', 'artículos')}</small></button>
           <button type="button" data-dv="color"><span>🎨</span><b>Por color</b><small>${info('color', 'colores')}</small></button>
@@ -182,7 +184,7 @@ export function dividirCorte(c, filas, usadas = []) {
           el.querySelector('[data-lista]').innerHTML = partes.map((p, i) => `<div class="dv-fila">
             <span class="ap-letra">${c.numero}-${p.parte}</span>
             <input data-nom="${i}" value="${esc(p.articulo)}" placeholder="Artículo" autocomplete="off">
-            <span class="dv-cant"><input data-cant="${i}" data-miles inputmode="numeric" value="${numero(p.cantidad)}" autocomplete="off"><small>u</small></span>
+            <span class="dv-cant"><input data-cant="${i}" data-miles inputmode="numeric" value="${sinCant && !p.cantidad ? '' : numero(p.cantidad)}" autocomplete="off"><small>u</small></span>
             <span class="dv-precio"><small>$</small><input data-precio="${i}" data-plata inputmode="decimal" value="${esc(p.precio)}" placeholder="precio x u" autocomplete="off"></span>
             ${i === 0 ? `<span class="dv-nota" title="Es el mismo corte: se queda con lo que ya trajo">●</span>` : `<button type="button" class="dv-x" data-x="${i}" title="Quitar">✕</button>`}
             ${p.articulos_excel.length ? `<div class="dv-ex">Excel: ${p.articulos_excel.map(esc).join(' + ')}</div>` : ''}</div>`).join('');
@@ -190,6 +192,7 @@ export function dividirCorte(c, filas, usadas = []) {
           sumar();
         };
         const sumar = () => {
+          if (sinCant) { el.querySelector('[data-suma]').innerHTML = partes.map((p) => `<b>${c.numero}-${p.parte}</b> ${p.cantidad ? numero(p.cantidad) + ' u' : 'a confirmar'}`).join(' · '); return; }
           const s = partes.reduce((t, p) => t + (p.cantidad || 0), 0);
           const ok = s === c.cantidad || (entregado && s > c.cantidad);
           el.querySelector('[data-suma]').innerHTML = `${partes.map((p) => `<b>${c.numero}-${p.parte}</b> ${numero(p.cantidad || 0)} u`).join(' · ')}<br>
@@ -209,14 +212,14 @@ export function dividirCorte(c, filas, usadas = []) {
           if (k !== undefined) {
             partes[+k].cantidad = parseInt(e.target.value.replace(/\D/g, ''), 10) || 0;
             // Con dos partes, la otra se ajusta sola para que sume el total.
-            if (partes.length === 2 && !entregado) { const o = +k === 0 ? 1 : 0; partes[o].cantidad = Math.max(0, c.cantidad - partes[+k].cantidad); el.querySelector(`[data-cant="${o}"]`).value = numero(partes[o].cantidad); }
+            if (partes.length === 2 && !entregado && !sinCant) { const o = +k === 0 ? 1 : 0; partes[o].cantidad = Math.max(0, c.cantidad - partes[+k].cantidad); el.querySelector(`[data-cant="${o}"]`).value = numero(partes[o].cantidad); }
             sumar();
           }
         });
         pintar();
       },
       alEnviar: () => {
-        if (partes.some((p) => !(p.cantidad > 0))) throw new Error('Cada parte tiene que tener prendas.');
+        if (!sinCant && partes.some((p) => !(p.cantidad > 0))) throw new Error('Cada parte tiene que tener prendas.');
         if (partes.some((p) => !p.articulo.trim())) throw new Error('Escribí el artículo de cada parte.');
         const s = partes.reduce((t, p) => t + p.cantidad, 0);
         resolver(partes.map(({ precio, ...p }) => ({ ...p, articulo: p.articulo.trim(), precio_unitario: precio.trim() ? aCentavos(precio) : 0 })));

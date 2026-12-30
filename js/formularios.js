@@ -105,7 +105,7 @@ export async function formCorte(c = null, preset = {}) {
 
   return new Promise((resolver) => {
     abrirModal({
-      titulo: c ? `${preset.asignar ? 'Asignar' : 'Editar'} corte N.º ${nCorte(c.numero, c.parte)}` : 'Nuevo corte',
+      titulo: c ? `${preset.asignar ? 'Asignar' : 'Editar'} corte N.º ${nCorte(c.numero, c.parte)}` : preset.previo ? `Asignar el ${nCorte(preset.numero, preset.parte)}` : 'Nuevo corte',
       cuerpo: `
         ${conRecibidas ? `<div class="aviso-form">Este corte ya trajo ${numero(c.recibido)} prendas. Podés corregir todo: si cambiás el <b>precio</b>, se recalcula lo que ya se le acreditó en la cuenta; si cambiás el <b>taller</b>, esas prendas pasan a la cuenta del taller nuevo.</div>` : ''}
         ${preset.arriba || ''}
@@ -115,15 +115,21 @@ export async function formCorte(c = null, preset = {}) {
           <div class="campo"><label>Parte</label><input name="parte" maxlength="2" autocapitalize="characters" placeholder="Ej: A, B (opcional)" value="${esc(preset.parte ?? '')}"></div>
         </div>` : ''}
         <div class="campo"><label>¿A qué taller va?</label>
-          <select name="taller_id" ${bloqueado ? 'disabled' : ''}>${opciones(tActivos.filter((t) => !t.oculto || t.id === c?.taller_id), c?.en_local ? '' : (c?.taller_id ?? preset.taller_id), { vacio: '— Sin asignar todavía (queda en “Cortes a asignar”)' })}</select>
+          <select name="taller_id" ${bloqueado ? 'disabled' : ''}>${opciones(tActivos.filter((t) => !t.oculto || t.id === c?.taller_id), c?.en_local ? '' : (c?.taller_id ?? preset.taller_id), { vacio: preset.previo ? '— Elegí el taller' : '— Sin asignar todavía (queda en “Cortes a asignar”)' })}</select>
           <span class="ayuda">Elegí el taller al que se lo llevás.</span></div>
         <div class="campo"><label>Artículo *</label>
           <input name="articulo" list="dl-articulos" autocomplete="off" required value="${esc(artSel ? artSel.nombre : (preset.articulo || ''))}" placeholder="Ej: Short Dama Cey">
           <datalist id="dl-articulos">${aActivos.map((a) => `<option value="${esc(a.nombre)}"></option>`).join('')}</datalist>
-          <span class="ayuda">${preset.articulo ? 'Viene del Excel. ' : ''}Escribí lo que quieras (ej: “Short Dama Cey + retazos”): si no existe, se crea solo.</span></div>
-        ${c && !c.en_local && c.estado !== 'anulado' ? `<div class="campo" data-estado-campo><label>Estado</label>
+          <span class="ayuda">${preset.previo ? 'Viene de la tizada. ' : preset.articulo ? 'Viene del Excel. ' : ''}Escribí lo que quieras (ej: “Short Dama Cey + retazos”): si no existe, se crea solo.</span></div>
+        ${preset.previo ? `<div class="campo"><label>¿Ya se lo llevó?</label>
           <div class="seg-estado">
-            <label><input type="radio" name="estado" value="taller" ${c.estado !== 'finalizado' ? 'checked' : ''}><span>🟡 En el taller</span></label>
+            <label><input type="radio" name="estado" value="asignado" checked><span>📐 No, falta cortar</span></label>
+            <label><input type="radio" name="estado" value="taller"><span>🟡 Sí, ya lo tiene</span></label>
+          </div></div>` : ''}
+        ${c && !c.en_local && c.estado !== 'anulado' ? `<div class="campo" data-estado-campo><label>Estado</label>
+          <div class="seg-estado ${c.recepciones ? '' : 'tres'}">
+            ${c.recepciones ? '' : `<label><input type="radio" name="estado" value="asignado" ${c.estado === 'asignado' ? 'checked' : ''}><span>📐 No se lo llevó</span></label>`}
+            <label><input type="radio" name="estado" value="taller" ${c.estado === 'pendiente' ? 'checked' : ''}><span>🟡 En el taller</span></label>
             <label><input type="radio" name="estado" value="entregado" ${c.estado === 'finalizado' ? 'checked' : ''}><span>🟢 Entregado</span></label>
           </div>
           <div class="volver-taller" data-faltan hidden>
@@ -136,7 +142,7 @@ export async function formCorte(c = null, preset = {}) {
           <span class="ayuda" data-estado-ayuda></span></div>` : ''}
         <div class="campo" data-fecha-envio style="max-width:260px"><label>¿Qué día se lo llevaron al taller?</label><input name="fecha_envio" type="date" value="${esc(c ? c.fecha_envio || (c.en_local ? hoyISO() : '') : hoyISO())}" max="${hoyISO()}"><span class="ayuda">Queda en la cuenta del taller como “corte mandado”, sin plata.</span></div>
         <div class="fila-campos">
-          <div class="campo"><label>Cantidad de prendas *</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${esc(conPuntos(c?.cantidad ?? preset.cantidad ?? ''))}"></div>
+          <div class="campo"><label data-cant-lbl>Cantidad de prendas *</label><input name="cantidad" inputmode="numeric" data-miles autocomplete="off" required value="${esc(c?.sin_cantidad ? '' : conPuntos(c?.cantidad ?? preset.cantidad ?? ''))}"></div>
           <div class="campo"><label>Precio de confección por unidad (ARS)</label><input name="precio" inputmode="decimal" data-plata autocomplete="off" ${bloqueado ? 'disabled' : ''} value="${esc(c && c.precio_unitario ? centavosATexto(c.precio_unitario) : '')}" placeholder="Ej: 2.000 (lo podés poner después)"><span class="ayuda" data-sugerencia></span></div>
         </div>
         <div class="calculo"><span>Total del corte <span class="muted chico">(cantidad × precio unitario)</span></span><strong data-total>$ 0,00</strong></div>
@@ -150,12 +156,20 @@ export async function formCorte(c = null, preset = {}) {
           const pr = aCentavos(f.precio.value) || 0;
           el.querySelector('[data-total]').textContent = pesos(cant * pr);
         };
-        const verFecha = () => { el.querySelector('[data-fecha-envio]').hidden = !f.taller_id.value; };
+        // Asignado (falta cortar o llevar): no tiene fecha y la cantidad puede quedar vacía.
+        const verFecha = () => {
+          const a = f.querySelector('[name=estado]:checked')?.value === 'asignado';
+          el.querySelector('[data-fecha-envio]').hidden = a || !f.taller_id.value;
+          if (!a && !f.fecha_envio.value && c?.estado === 'asignado') f.fecha_envio.value = hoyISO();
+          f.cantidad.required = !a;
+          el.querySelector('[data-cant-lbl]').textContent = a ? 'Cantidad (si no la sabés, dejala vacía)' : 'Cantidad de prendas *';
+        };
+        f.querySelectorAll('[name=estado]').forEach((r) => r.addEventListener('change', verFecha));
         f.taller_id.addEventListener('change', verFecha);
         verFecha();
         f.cantidad.addEventListener('input', recalcular);
         // Estado: volver al taller un corte entregado pide cuántas faltan; marcar entregado lo da por terminado.
-        if (f.estado) {
+        if (c && f.estado) {
           const ayE = el.querySelector('[data-estado-ayuda]'), boxF = el.querySelector('[data-faltan]');
           let recs = null;
           const cargarRecs = async () => {
@@ -231,13 +245,15 @@ export async function formCorte(c = null, preset = {}) {
         let art = buscarArt(nombreArt);
         if (!art) art = await crearArticulo(nombreArt, as);
         const cantidad = leerEntero(f.cantidad.value);
-        if (!cantidad || cantidad < 1) throw new Error('Ingresá una cantidad válida.');
+        const asignado = f.querySelector('[name=estado]:checked')?.value === 'asignado';
+        if (asignado && !f.taller_id.value) throw new Error('Elegí a qué taller va.');
+        if (!(asignado && !f.cantidad.value.trim()) && (!cantidad || cantidad < 1)) throw new Error('Ingresá una cantidad válida.');
         const precio = bloqueado ? c.precio_unitario : (f.precio.value.trim() ? aCentavos(f.precio.value) : 0);
         if (precio === null) throw new Error('El precio no es válido (ej: 2.000 o 2.000,50). Si no lo sabés, dejalo vacío.');
         const datos = {
           taller_id: bloqueado ? c.taller_id : (Number(f.taller_id.value) || null),
           pdf_url: f.pdf_url.value.trim() || null,
-          articulo_id: art.id, cantidad, precio_unitario: precio, observaciones: valor(f, 'observaciones'),
+          articulo_id: art.id, cantidad: cantidad || null, precio_unitario: precio, observaciones: valor(f, 'observaciones'),
           fecha_envio: f.fecha_envio.value || null,
         };
         if (f.estado) {
@@ -247,7 +263,7 @@ export async function formCorte(c = null, preset = {}) {
             if (f.querySelector('[name=vt]:checked')?.value === 'error') {
               datos.borrar_recepciones = [...f.querySelectorAll('[data-rec]:checked')].map((x) => Number(x.dataset.rec));
               if (!datos.borrar_recepciones.length) throw new Error('Tildá la entrega que marcaste por error.');
-              if (datos.cantidad <= c.recibido && f.faltan.value) datos.cantidad = c.cantidad;
+              if (c && datos.cantidad <= c.recibido && f.faltan.value) datos.cantidad = c.cantidad;
             } else if (cantidad <= c.recibido) throw new Error(`Ya trajo ${numero(c.recibido)}. Escribí cuántas prendas faltan que traiga.`);
           }
         }

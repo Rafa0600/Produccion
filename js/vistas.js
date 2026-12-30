@@ -2,7 +2,7 @@
 import { api, esc, pesos, numero, fechaAR, fechaHoraAR, hoyISO, inicioMesISO, mesCorto, descargarCSV, csvPesos, debounce, nCorte } from './util.js';
 import { icono, aviso, abrirModal, confirmar, cargando, etqEstado, etqActivo, etqTipo, NOMBRE_TIPO, queSaldo, progreso, montarTabla, opciones, tj } from './ui.js';
 import { S, puede, talleres, articulos, invalidarCatalogos, titulo, acciones, nuevaNavegacion, vigente } from './nucleo.js';
-import { montarCortesColor, punto, tablaTalles, accionDividir, editarNota, verHistorial } from './cortes-color.js';
+import { montarCortesColor, punto, tablaTalles, accionDividir, editarNota, verHistorial, seLoLlevo, quitarAsignacion, textoAsignado } from './cortes-color.js';
 import { abrirEstadoCuenta } from './estado-cuenta.js';
 import { abrirRecibidos, verTizadas, esReciente, verPagos } from './recibidos.js';
 import { elegirPartes } from './partes.js';
@@ -216,10 +216,10 @@ export async function vTaller(id, pestana = 'cortes') {
   const dibujar = () => {
     const base = cortes.filter((c) => (!fTaller.articulo_id || c.articulo_id === Number(fTaller.articulo_id)) && coincideCorte(c, fTaller.q));
     const n = (e) => base.filter((c) => !e || c.estado === e).length;
-    cont.querySelector('[data-chips]').innerHTML = [['', 'Todos'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']].map(([e, x]) =>
+    cont.querySelector('[data-chips]').innerHTML = [['', 'Todos'], ['asignado', 'Por llevar'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']].filter(([e]) => e !== 'asignado' || n(e) || fTaller.estado === e).map(([e, x]) =>
       `<button type="button" class="chip ${fTaller.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${x} <span>${n(e)}</span></button>`).join('');
     // Primero los que están en el taller (amarillos), después los entregados (verdes); cada grupo por número, del más nuevo.
-    const ORD = { pendiente: 0, local: 1, finalizado: 2, anulado: 3 };
+    const ORD = { asignado: 0, pendiente: 1, local: 1, finalizado: 2, anulado: 3 };
     const l = base.filter((c) => !fTaller.estado || c.estado === fTaller.estado)
       .sort((a, b) => (ORD[a.estado] ?? 9) - (ORD[b.estado] ?? 9) || b.numero - a.numero || String(a.parte).localeCompare(String(b.parte)));
     montarCortesColor(cont.querySelector('[data-lista]'), l, { estilo: 'tarjeta', alCambiar: () => vTaller(id), vacio: fTaller.q ? `Ningún corte con “${esc(fTaller.q)}”.` : 'Este taller no tiene cortes con estos filtros.' });
@@ -327,7 +327,7 @@ export async function vArticulos() {
 
 // ═══════════════════════════ CORTES ═══════════════════════════
 const fCortes = { q: '', estado: '', taller_id: '', articulo_id: '' };
-const CHIPS = [['', 'Todos'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']];
+const CHIPS = [['', 'Todos'], ['asignado', 'Por llevar'], ['pendiente', 'En el taller'], ['finalizado', 'Entregados']];
 
 export async function vCortes(params) {
   const nav = nuevaNavegacion();
@@ -354,7 +354,7 @@ export async function vCortes(params) {
     const base = todos.filter((c) => (!fCortes.taller_id || c.taller_id === Number(fCortes.taller_id)) && (!fCortes.articulo_id || c.articulo_id === Number(fCortes.articulo_id)) &&
       coincideCorte(c, fCortes.q));
     const cuenta = (e) => base.filter((c) => !e || c.estado === e).length;
-    V().querySelector('[data-chips]').innerHTML = CHIPS.map(([e, t]) => `<button type="button" class="chip ${fCortes.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${t} <span>${cuenta(e)}</span></button>`).join('');
+    V().querySelector('[data-chips]').innerHTML = CHIPS.filter(([e]) => e !== 'asignado' || cuenta(e) || fCortes.estado === e).map(([e, t]) => `<button type="button" class="chip ${fCortes.estado === e ? 'activo' : ''}" data-e="${e}">${e ? punto(e) : ''}${t} <span>${cuenta(e)}</span></button>`).join('');
     const av = V().querySelector('[data-aviso]');
     const filtroExtra = fCortes.taller_id ? `del taller ${esc(todos.find((c) => c.taller_id === Number(fCortes.taller_id))?.taller_nombre || '')}` : fCortes.articulo_id ? `del modelo ${esc(todos.find((c) => c.articulo_id === Number(fCortes.articulo_id))?.articulo_nombre || '')}` : '';
     av.hidden = !filtroExtra;
@@ -538,7 +538,10 @@ export async function vCorte(id) {
   const recargar = () => vCorte(id);
   const acc = [];
   if (c.estado === 'pendiente') acc.push({ texto: 'Registrar recepción', icono: 'recepcion', clase: 'btn-ok', rol: 'operador', accion: async () => { if (await formRecepcion(c)) recargar(); } });
-  else if (c.estado === 'finalizado' && !c.cerrado && puede('admin')) acc.push({ texto: 'Recibir excedente', icono: 'recepcion', rol: 'admin', accion: async () => { if (await formRecepcion(c)) recargar(); } });
+  else if (c.estado === 'asignado') {
+    acc.push({ texto: '🚚 Se lo llevó', clase: 'btn-ok', rol: 'operador', accion: async () => { if (await seLoLlevo(c)) recargar(); } });
+    acc.push({ texto: '↩️ Quitar asignación', rol: 'operador', accion: async () => { if (await quitarAsignacion(c)) location.hash = '#/cortes'; } });
+  } else if (c.estado === 'finalizado' && !c.cerrado && puede('admin')) acc.push({ texto: 'Recibir excedente', icono: 'recepcion', rol: 'admin', accion: async () => { if (await formRecepcion(c)) recargar(); } });
   if (c.estado !== 'anulado') acc.push({ texto: 'Editar', icono: 'editar', rol: 'operador', accion: async () => { if (await formCorte(c)) recargar(); } });
   if (c.estado !== 'anulado') acc.push({ texto: c.recibido >= c.cantidad ? '➕ Agregar parte (otra letra)' : '✂️ Dividir', rol: 'operador', accion: async () => { if (await accionDividir(c)) recargar(); } });
   acc.push({ texto: c.observaciones ? '📝 Cambiar nota' : '📝 Nota', rol: 'operador', accion: async () => { if (await editarNota(c)) recargar(); } });
@@ -557,7 +560,8 @@ export async function vCorte(id) {
     </div>
     ${c.cerrado ? `<div class="aviso-form">Cerrado manualmente con ${numero(c.cantidad - c.recibido)} prendas faltantes. Motivo: ${esc(c.cierre_motivo)}</div>` : ''}
     ${c.anulado ? `<div class="error-form">Corte anulado. Motivo: ${esc(c.anulado_motivo)}</div>` : ''}
-    <div class="kpis">
+    ${c.estado === 'asignado' ? `<div class="aviso-form"><b>${textoAsignado(c)}</b><br>Prendas: <b>${c.sin_cantidad ? 'a confirmar' : numero(c.cantidad)}</b> · Precio: <b>${pesos(c.precio_unitario)}</b>. No cuenta como mandado hasta que toques “Se lo llevó”.</div>` : ''}
+    <div class="kpis" ${c.estado === 'asignado' ? 'hidden' : ''}>
       <div class="kpi"><div class="kpi-titulo">Mandadas</div><div class="kpi-valor">${numero(c.cantidad)}</div><div class="kpi-sub">${c.fecha_envio ? 'El ' + fechaAR(c.fecha_envio) : 'Sin fecha de envío'} · total ${pesos(c.total)}</div></div>
       <div class="kpi ok"><div class="kpi-titulo">Recibidas</div><div class="kpi-valor">${numero(c.recibido)}</div><div class="kpi-sub">Ya sumadas a la cuenta: ${pesos(c.importe_recibido)}</div></div>
       <div class="kpi alerta"><div class="kpi-titulo">Faltan recibir</div><div class="kpi-valor">${numero(c.pendiente)}</div><div class="kpi-sub">Valen ${pesos(pendImporte)}</div></div>
@@ -574,7 +578,7 @@ export async function vCorte(id) {
         <div><dt>Taller</dt><dd><a href="#/talleres/${c.taller_id}">${esc(c.taller_nombre)}</a></dd></div>
         <div><dt>Mandado al taller el</dt><dd>${c.fecha_envio ? fechaAR(c.fecha_envio) : '—'}</dd></div>
         <div><dt>Artículo</dt><dd>${esc(c.articulo_codigo)} – ${esc(c.articulo_nombre)}</dd></div>
-        <div><dt>Cantidad × Precio</dt><dd>${numero(c.cantidad)} × ${pesos(c.precio_unitario)} = <strong>${pesos(c.total)}</strong></dd></div>
+        <div><dt>Cantidad × Precio</dt><dd>${c.sin_cantidad ? `A confirmar × ${pesos(c.precio_unitario)}` : `${numero(c.cantidad)} × ${pesos(c.precio_unitario)} = <strong>${pesos(c.total)}</strong>`}</dd></div>
         <div style="grid-column:1/-1"><dt>Observaciones</dt><dd style="white-space:pre-wrap;font-weight:400">${esc(c.observaciones) || '—'}</dd></div>
       </dl></div></div>
       <div class="tarjeta no-imprimir" data-docs></div>
