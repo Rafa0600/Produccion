@@ -44,7 +44,7 @@ function pantallaClave(error = '') {
   cont.hidden = false;
   cont.innerHTML = `
     <form class="acceso-caja" novalidate>
-      <div class="marca"><span class="marca-logo">M</span><div><strong>MIKRA</strong><small>Gestión de Producción</small></div></div>
+      <div class="marca"><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:9px;flex:none;vertical-align:middle;"><div><strong>MIKRA</strong><small>Gestión de Producción</small></div></div>
       <h2>🔒 Clave</h2>
       <p>Poné la clave de siempre (la misma de Pedidos, Cambios y Stock). Queda guardada en este celular.</p>
       <div class="error-form" ${error ? '' : 'hidden'}>${esc(error)}</div>
@@ -70,7 +70,7 @@ function pantallaAcceso(setup) {
   cont.hidden = false;
   cont.innerHTML = `
     <form class="acceso-caja" novalidate>
-      <div class="marca"><span class="marca-logo">M</span><div><strong>MIKRA</strong><small>Gestión de Producción</small></div></div>
+      <div class="marca"><img src="icon-192.png" alt="" width="36" height="36" style="border-radius:9px;flex:none;vertical-align:middle;"><div><strong>MIKRA</strong><small>Gestión de Producción</small></div></div>
       <h2>${setup ? 'Configuración inicial' : 'Ingresar'}</h2>
       <p>${setup ? 'Creá el usuario administrador del sistema.' : 'Ingresá con tu usuario y contraseña.'}</p>
       <div class="error-form" hidden></div>
